@@ -3,6 +3,7 @@ package rating
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestAddAndReadRoundTrip(t *testing.T) {
 		t.Fatalf("one rating must be exactly one line: %q", raw)
 	}
 	st, _ := os.Stat(p)
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 { // Windows has no Unix permission bits
 		t.Fatalf("the file must be private, mode %v", st.Mode().Perm())
 	}
 }

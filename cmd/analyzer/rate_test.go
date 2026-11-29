@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -122,7 +123,7 @@ func TestChatRateAndScorecardEndToEnd(t *testing.T) {
 	if n := strings.Count(string(raw), "\n"); n != 2 || !strings.Contains(string(raw), "close, but it was the database") {
 		t.Fatalf("the file keeps both lines:\n%s", raw)
 	}
-	if st, _ := os.Stat(rf); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(rf); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 { // Windows has no Unix permission bits
 		t.Fatalf("mode %v", st.Mode().Perm())
 	}
 }

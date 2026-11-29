@@ -35,7 +35,7 @@ rateable reports is kept in memory, so a restart of the server closes the window
 
 ## What is stored
 
-One line per rating, in the file you chose (mode `0600`):
+One line per rating, in the file you chose (mode `0600` on Linux and macOS; Windows has no such mode, so keep the file in a folder only you can read):
 
 ```json
 {"time":"2026-12-01T10:04:00Z","id":"3f9a0c1d22b7e5a4","category":"OOM_KILLED","confidence":"high","evidence_check":"verified","model":"gemini-2.5-flash","version":"0.9.0+abc1234","rating":"wrong","note":"it was the database"}

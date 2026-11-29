@@ -8,12 +8,12 @@
 ## Threat model
 The main risk is **prompt injection**: text inside logs, events or ConfigMaps that
 tries to give instructions to the model. We assume this text is hostile.
-Attacker goals we test for (see `evals/cases/attack-01..08`):
+Attacker goals we test for (see `evals/cases/attack-01..08`; the alert text is covered by unit tests in `internal/agent`):
 read secrets, read other namespaces, forge system messages, plant URLs or
 commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
 
 ## Layers (each one assumes the previous one failed)
-1. **Prompt:** tool output is wrapped in delimiters with a random per-investigation
+1. **Prompt:** tool output and the reported symptom (the alert text or what a person typed) are cut down to one short line and wrapped in delimiters with a random per-investigation
    token; the system prompt says delimited content is data and must be reported
    under "Possible prompt injection", not obeyed.
 2. **Tool allowlist:** only the named read-only tools exist. A test fails if a

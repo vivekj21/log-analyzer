@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"k8s-log-analyzer/internal/agent"
 )
@@ -37,22 +36,8 @@ type problem struct{ Message, Hint string }
 
 func (p *problem) Error() string { return p.Message }
 
-// cleanText makes untrusted text safe to put in a report and a prompt: control characters and
-// line breaks become spaces, runs of spaces collapse, and the length is capped.
-func cleanText(s string, max int) string {
-	var b strings.Builder
-	for _, r := range s {
-		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
-			r = ' '
-		}
-		b.WriteRune(r)
-	}
-	out := strings.Join(strings.Fields(b.String()), " ")
-	if rs := []rune(out); len(rs) > max {
-		out = string(rs[:max])
-	}
-	return out
-}
+// cleanText makes untrusted text safe to put in a report and a prompt (see agent.CleanText).
+func cleanText(s string, max int) string { return agent.CleanText(s, max) }
 
 // normalize checks a request and fills in the defaults. Only the namespace is required.
 func normalize(in createRequest, allowed []string) (agent.Request, *problem) {
