@@ -1,0 +1,41 @@
+# Inside Kubernetes (Helm)
+
+Back to the [README](../README.md). The `make` commands run from a clone of the repository.
+
+## Run it inside Kubernetes
+
+
+```bash
+make docker-build            # push the image to a registry your cluster can reach
+kubectl create secret generic gemini-key --from-literal=GEMINI_API_KEY="your-key"
+helm install inv1 deploy/helm/log-analyzer --set gemini.existingSecret=gemini-key \
+  --set llm.mode=live --set llm.acknowledgeDataLeavesCluster=true \
+  --set investigation.namespace=production --set investigation.service=payment-service
+kubectl logs -f job/inv1
+```
+
+The Job prints the report to its log (`kubectl logs`) and also commits it to a Git repository inside the pod at `/data/incidents`.
+
+In live mode the chart mounts your Secret as a read-only file, not as an environment variable. The chart's default is `llm.mode=heuristic`: nothing leaves the cluster, but it is less accurate. Live mode sends masked log text to Gemini and needs the `acknowledgeDataLeavesCluster` switch. See [docs/DATA-FLOW.md](DATA-FLOW.md).
+
+**Always on, as a web service.** Instead of a one-off Job, the chart can run `log-analyzer serve` in your cluster. List the namespaces it may read:
+
+```bash
+helm install la deploy/helm/log-analyzer --set server.enabled=true --set 'server.namespaces={shop,payments}'
+kubectl get secret la-token -o jsonpath='{.data.token}' | base64 -d > token
+kubectl port-forward svc/la 8080:8080 &
+log-analyzer --server 127.0.0.1:8080 --token-file token --namespace shop
+```
+
+The chart makes a random token (a Secret, mounted as a file) and keeps it when you upgrade. To use your own, create a Secret with the key `token` and set `server.tokenSecret`. The service uses the same read-only account as the Job, with one Role in each listed namespace. It speaks plain http: putting TLS in front of it is your ingress's job. Reports are kept in memory for one hour and are lost when the pod restarts. Model settings (`llm.*`) are the same as for the Job. Chat and ratings are `server.notifySecret`, `server.publicUrl` and `server.ratings.enabled` (see [docs/CHATOPS.md](CHATOPS.md) and [docs/RATINGS.md](RATINGS.md)). See [docs/API.md](API.md) for the calls.
+
+The chart grants read-only access to the investigated namespace only (`investigation.namespace`, which must already exist), and no ConfigMap access by default. Set `rbac.clusterWide=true` to allow reading every namespace; the node tool (`get_node_conditions`) needs that.
+
+**Try it free on a throwaway local cluster** (needs Docker and k3d; no API key, it uses the built-in rule-based model via `--llm heuristic`):
+
+```bash
+make k3d-e2e     # 3 broken apps; checks each report names the right cause
+make helm-k3d    # builds the image, installs the Helm chart, checks the result
+```
+
+Both create their own cluster and delete it afterwards. To run the chart with real Gemini instead (uses a little of your free quota): `GEMINI_API_KEY=... make helm-k3d-live`.

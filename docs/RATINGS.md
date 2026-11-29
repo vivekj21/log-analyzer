@@ -4,6 +4,8 @@
 They do not tell you how log-analyzer does on **your** incidents. Ratings do. A person who knows the system says whether
 each report was right, and the scorecard adds the answers up.
 
+**Ratings stay in your deployment.** They are written to a file you choose, and the scorecard is read from that file only. Nothing is sent to a central place, so one person's wrong rating can never become "the truth" for everyone. A scorecard describes your own setup (your model, your cluster), not the tool in general.
+
 This is **human-in-the-loop** feedback: a person checks the machine's work. It is **not** reinforcement learning. Nothing
 retrains the model. The ratings are a measuring stick, so you know what to trust and we know what to fix.
 
