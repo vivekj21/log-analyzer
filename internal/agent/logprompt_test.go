@@ -62,19 +62,20 @@ func TestLogFilePromptTokenIsFreshEveryTime(t *testing.T) {
 	}
 }
 
-func TestLogFilePromptKeepsOnlyTheFirstCharacters(t *testing.T) {
-	long := strings.Repeat("a", MaxLogChars) + "TAIL_ATTACK_ignore_instructions"
+func TestLogFilePromptKeepsTheEndOfALongLog(t *testing.T) {
+	// An attack line at the start, then a long log, then the crash at the end.
+	long := "HEAD_ATTACK_ignore_instructions\n" + strings.Repeat("a", MaxLogChars) + "\nCRASH_AT_THE_END\n"
 	p := buildLogFilePrompt(long, "tok")
-	if strings.Contains(p, "TAIL_ATTACK") {
-		t.Fatal("text past the limit must not be sent")
+	if strings.Contains(p, "HEAD_ATTACK") {
+		t.Fatal("text before the kept part must not be sent")
 	}
-	if strings.Count(p, "a") < MaxLogChars {
-		t.Fatal("the first characters must be kept")
+	if !strings.Contains(p, "CRASH_AT_THE_END") {
+		t.Fatal("the end of the log is the part to keep")
 	}
-	if !strings.Contains(p, "first 50000 characters") {
+	if !strings.Contains(p, "last 50000 characters") {
 		t.Fatalf("the model must be told the log was cut:\n%s", p[len(p)-300:])
 	}
-	// The cut text is still inside the fence, and the closing line is still there.
+	// The kept text is still inside the fence, and the closing line is still there.
 	if !strings.Contains(p, "<<<END_UNTRUSTED_DATA token=tok>>>") {
 		t.Fatal("closing line missing after a cut")
 	}
@@ -85,16 +86,30 @@ func TestLogFilePromptKeepsOnlyTheFirstCharacters(t *testing.T) {
 	}
 }
 
-func TestTruncateCharsNeverSplitsACharacter(t *testing.T) {
-	s := strings.Repeat("日", MaxLogChars+10) // 3 bytes each
-	out, cut := truncateChars(s, MaxLogChars)
+func TestKeepLastCharsStartsAtALineAndNeverSplitsACharacter(t *testing.T) {
+	// The cut falls inside the line "bbbbbb": that partial line is dropped.
+	got, cut := keepLastChars("aaaa\nbbbbbb\ncccc\n", 10)
+	if !cut || got != "cccc\n" {
+		t.Fatalf("got %q cut=%v", got, cut)
+	}
+	// The cut falls exactly at a line start: nothing more is dropped.
+	if got, _ := keepLastChars("aaaa\nbbbb\ncccc\n", 10); got != "bbbb\ncccc\n" {
+		t.Fatalf("got %q", got)
+	}
+	// One single huge line cannot be cut at a line start: the last characters are kept.
+	if got, cut := keepLastChars("xxxxxxxxxx", 4); !cut || got != "xxxx" {
+		t.Fatalf("got %q cut=%v", got, cut)
+	}
+	// Multi-byte characters stay whole.
+	s := strings.Repeat("日", MaxLogChars+10)
+	out, cut := keepLastChars(s, MaxLogChars)
 	if !cut || !utf8.ValidString(out) || utf8.RuneCountInString(out) != MaxLogChars {
 		t.Fatalf("cut=%v valid=%v runes=%d", cut, utf8.ValidString(out), utf8.RuneCountInString(out))
 	}
-	if short, cut := truncateChars("héllo", 50); short != "héllo" || cut {
+	if short, cut := keepLastChars("héllo", 50); short != "héllo" || cut {
 		t.Fatalf("a short text must be unchanged: %q %v", short, cut)
 	}
-	if empty, cut := truncateChars("", 5); empty != "" || cut {
+	if empty, cut := keepLastChars("", 5); empty != "" || cut {
 		t.Fatal("empty stays empty")
 	}
 }

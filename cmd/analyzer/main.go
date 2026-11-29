@@ -309,7 +309,7 @@ func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath stri
 
 	// 2. If a model service is available, enhance with LLM reasoning
 	if cfg.APIKey != "" {
-		log.Printf("[LLM] An API key is set: sending this log file (secrets and email addresses masked, first 50,000 characters) to %s model %s. It leaves this machine unless the server is local.", cfg.Provider, cfg.Model)
+		log.Printf("[LLM] An API key is set: sending this log file (secrets and email addresses masked, last 50,000 characters) to %s model %s. It leaves this machine unless the server is local.", cfg.Provider, cfg.Model)
 		registry := toolbox.NewToolRegistry()
 		client, err := llm.NewLive(ctx, cfg, registry)
 		if err != nil {
