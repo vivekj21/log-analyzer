@@ -32,6 +32,10 @@ If your logs can contain personal data of that kind, use the rule-based mode or 
 ## What is stored
 By default the report is only shown on the screen and nothing is stored. The note printed at the end of each run tells you what was saved and whether any log text was sent to a model service. With `--output` it is also saved as a file (the same text as on the screen). With `--git` or `--git-repo` it is also committed to a Git repo. A Git commit holds the symptom, the AI's conclusion, and up to 10,000 characters of masked evidence. In the Helm chart the Job commits to `/data/incidents`, which is lost when the pod is deleted unless `storage.persistence=true`; the report is also in the pod log. Record mode (used for tests) also saves the model conversation to local files; treat those as sensitive.
 
+## What goes to chat, and what the ratings file holds
+Chat is off unless you give `--notify-url-file`. When it is on, each finished alert investigation posts a short message to that address: the category, the confidence, the model's one-paragraph summary and the first command to try. The summary is written from your masked logs, so it can mention a service name or quote a short line. Log lines and the full report are not posted. The address is a secret: it is read from a file, never printed, and left out of error messages.
+The ratings file (`--ratings-file`) holds one line per rating: time, report id, category, confidence, evidence-check result, model name, program version, the rating and an optional note of at most 300 characters. It holds no log text, no report text and no namespace or service names.
+
 ## What never leaves
 The API key is read from a file (best) or an environment variable and used only to sign in to the API. It is never logged, and the `kubectl` processes the tool starts do not receive it. In the Helm chart it is mounted as a read-only file, not an environment variable. Cluster access uses the pod's Kubernetes service account, with read-only permissions, and those credentials are not part of what is sent.
 

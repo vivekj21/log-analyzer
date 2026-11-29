@@ -13,6 +13,8 @@ USAGE
   log-analyzer --log-file FILE [options]       analyze a log file (no cluster needed)
   log-analyzer --namespace NAME [options]      investigate a Kubernetes cluster (needs kubectl)
   log-analyzer serve [options]                 run as a web service (REST API); see: log-analyzer serve --help
+  log-analyzer rate ID right|partly|wrong      say whether a report was right (ratings make the scorecard)
+  log-analyzer ratings FILE                    show the scorecard from a ratings file
 
 EXAMPLES
   log-analyzer --log-file app.log                          try it: nothing is saved, nothing is sent

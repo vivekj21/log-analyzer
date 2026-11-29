@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"k8s-log-analyzer/internal/agent"
+	"k8s-log-analyzer/internal/notify"
 	"k8s-log-analyzer/internal/protocol"
+	"k8s-log-analyzer/internal/rating"
 	"k8s-log-analyzer/internal/report"
 )
 
@@ -41,6 +43,12 @@ type Config struct {
 	LoopbackOnly bool          // the server listens on this computer only
 	Mode         string        // one line for the home page: which model is in use
 	Dedupe       time.Duration // an alert for the same service is not investigated again within this time (default 30m)
+
+	Notifier  *notify.Sender // when set, finished alert investigations are posted to this chat address
+	Ratings   *rating.Log    // when set, people can rate reports and the ratings are written to this file
+	PublicURL string         // https://host[:port] that people reach this server at; puts rating links in the messages
+	ModelName string         // written next to each rating, so the scorecard knows which model was rated
+	Version   string         // the program version, written next to each rating
 }
 
 const maxStoredJobs = 200
@@ -55,6 +63,7 @@ const (
 type job struct {
 	id      string
 	req     agent.Request
+	notify  bool // post the result to the chat address when it finishes
 	created time.Time
 	done    chan struct{}
 
@@ -82,6 +91,8 @@ type Server struct {
 	jobs   map[string]*job
 	order  []string
 	recent map[string]time.Time // alert key -> when it was last investigated
+
+	rateable map[string]*rateMeta // finished reports that can still be rated (longer than the reports themselves are kept)
 }
 
 // New builds a server around an Investigator.
@@ -99,7 +110,7 @@ func New(cfg Config, inv Investigator) *Server {
 		cfg.Dedupe = 30 * time.Minute
 	}
 	return &Server{cfg: cfg, inv: inv, queue: make(chan *job, cfg.QueueMax), now: time.Now,
-		jobs: map[string]*job{}, recent: map[string]time.Time{}}
+		jobs: map[string]*job{}, recent: map[string]time.Time{}, rateable: map[string]*rateMeta{}}
 }
 
 // IsLoopbackAddr says whether a listen address is reachable from this computer only.
@@ -133,6 +144,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/investigations", s.guard(http.HandlerFunc(s.handleList)))
 	mux.Handle("GET /v1/investigations/{id}", s.guard(http.HandlerFunc(s.handleGet)))
 	mux.Handle("POST /v1/alertmanager", s.guard(http.HandlerFunc(s.handleAlertmanager)))
+	mux.Handle("POST /v1/investigations/{id}/rating", s.guard(http.HandlerFunc(s.handleRateAPI)))
+	// The rating page is reached from a chat link, so it has no token. Its key (in the link) is its only credential.
+	mux.HandleFunc("GET /rate/{id}", s.handleRatePage)
+	mux.HandleFunc("POST /rate/{id}", s.handleRateSubmit)
 	return mux
 }
 
@@ -238,7 +253,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, io.EOF):
 			apiError(w, http.StatusBadRequest, "the request body is empty", `send JSON like {"namespace":"shop"}`)
 		case strings.HasPrefix(err.Error(), "json: unknown field"):
-			apiError(w, http.StatusBadRequest, err.Error(), "the fields are: namespace, service, symptom, since")
+			apiError(w, http.StatusBadRequest, err.Error(), "the fields are: namespace, service, symptom, since, notify")
 		default:
 			apiError(w, http.StatusBadRequest, "the request is not valid JSON", `send JSON like {"namespace":"shop"}`)
 		}
@@ -253,7 +268,11 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		apiError(w, code, p.Message, p.Hint)
 		return
 	}
-	j, err := s.submit(req)
+	if in.Notify && s.cfg.Notifier == nil {
+		apiError(w, http.StatusBadRequest, "this server has no chat address to post to", "start the server with --notify-url-file FILE, or leave out \"notify\"")
+		return
+	}
+	j, err := s.submit(req, in.Notify)
 	if err != nil {
 		w.Header().Set("Retry-After", "30")
 		apiError(w, http.StatusTooManyRequests, "too many investigations are waiting",
@@ -378,10 +397,12 @@ From a script or any other program, the same thing over HTTP:
 
 Fields (only namespace is required): namespace, service, symptom, since (for example 30m)
 Add ?format=md to a report URL for text you can paste into a chat or a ticket.
+Add "notify":true to the body to also post the result to the chat address (alerts always do).
 
   POST /v1/investigations         start one (add ?wait=true to get the report in the same call)
   GET  /v1/investigations/{id}    fetch a report (202 while it is still running)
   GET  /v1/investigations         the recent ones
+  POST /v1/investigations/{id}/rating   was the report right? {"rating":"right|partly|wrong"} (needs --ratings-file)
   POST /v1/alertmanager           Prometheus Alertmanager webhook
   GET  /healthz                   health check
 `, s.cfg.Mode, host, tokenFlag, host, auth)
@@ -423,7 +444,7 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 			case s.seenRecently(req, name):
 				ok, reason = false, fmt.Sprintf("already investigated in the last %s", s.cfg.Dedupe)
 			default:
-				j, err := s.submit(req)
+				j, err := s.submit(req, s.cfg.Notifier != nil)
 				if err != nil {
 					ok, reason, full = false, "the queue is full", true
 					s.forgetRecent(req, name)
@@ -453,11 +474,11 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 
 var errQueueFull = errors.New("queue full")
 
-func (s *Server) submit(req agent.Request) (*job, error) {
+func (s *Server) submit(req agent.Request, notify bool) (*job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purgeLocked()
-	j := &job{id: protocol.GenerateID(), req: req, created: s.now(), status: stQueued, done: make(chan struct{})}
+	j := &job{id: protocol.GenerateID(), req: req, notify: notify, created: s.now(), status: stQueued, done: make(chan struct{})}
 	select {
 	case s.queue <- j:
 	default:
@@ -604,8 +625,15 @@ func (s *Server) run(ctx context.Context, j *job) {
 		j.errMsg = res.Error
 	}
 	j.finished = s.now()
-	status := j.status
+	status, errMsg := j.status, j.errMsg
 	j.mu.Unlock()
+
+	// Remember the report for rating BEFORE anyone can be told it is finished, so a person who rates
+	// the moment the report arrives never gets "unknown report".
+	key := ""
+	if status == agent.StatusDone || status == agent.StatusPartial {
+		key = s.remember(j.id, res.Report)
+	}
 	close(j.done)
 
 	if status == agent.StatusDone || status == agent.StatusPartial {
@@ -616,5 +644,9 @@ func (s *Server) run(ctx context.Context, j *job) {
 		log.Printf("[Serve] investigation %s finished: %s %s", j.id, status, cat)
 	} else {
 		log.Printf("[Serve] investigation %s %s", j.id, status)
+	}
+
+	if j.notify {
+		go s.announce(j, &res, status, errMsg, key)
 	}
 }

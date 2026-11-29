@@ -25,3 +25,6 @@ dist/
 
 # Third-party test data, downloaded by scripts/fetch-loghub-samples.sh (see testdata/README.md)
 testdata/production_logs/real-*.log
+
+# ratings kept by log-analyzer serve --ratings-file
+ratings*.jsonl

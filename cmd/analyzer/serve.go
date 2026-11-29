@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -14,7 +15,9 @@ import (
 
 	"k8s-log-analyzer/internal/agent"
 	"k8s-log-analyzer/internal/creds"
+	"k8s-log-analyzer/internal/notify"
 	"k8s-log-analyzer/internal/protocol"
+	"k8s-log-analyzer/internal/rating"
 	"k8s-log-analyzer/internal/serve"
 	"k8s-log-analyzer/internal/toolbox"
 )
@@ -45,6 +48,17 @@ OPTIONS
   --timeout DURATION   longest time one investigation may run (default 10m)
   --result-ttl DUR     how long a finished report can be fetched (default 1h)
 
+CHAT (ChatOps) AND RATINGS, all optional
+  --notify-url-file F  post every finished alert investigation to this chat address: a Slack incoming
+                       webhook, or any https address that accepts JSON. The address is a secret, so
+                       it is read from a file. Alerts from Alertmanager always post; a request posts
+                       when its body has "notify":true
+  --ratings-file FILE  let people say whether a report was right, and keep the ratings in this file.
+                       Then: log-analyzer ratings FILE shows the scorecard
+  --public-url URL     the https address people reach this server at, for example https://la.example.com.
+                       The chat messages then carry one-tap Right / Partly / Wrong links.
+                       Needs --notify-url-file and --ratings-file
+
 The AI model options are the same as for the command line: --provider, --model, --api-key-file,
 --base-url, --llm. With no API key, the built-in rules are used and nothing leaves your computer.
 Test options: --dry-run, --llm replay, --recordings-dir.
@@ -61,6 +75,9 @@ func runServe(args []string) {
 	queue := fs.Int("queue", 5, "investigations that may wait behind the running one")
 	timeout := fs.Duration("timeout", 10*time.Minute, "longest time one investigation may run")
 	resultTTL := fs.Duration("result-ttl", time.Hour, "how long a finished report can be fetched")
+	notifyFile := fs.String("notify-url-file", "", "file holding the chat address to post finished alert investigations to")
+	ratingsFile := fs.String("ratings-file", "", "file that keeps the ratings people give to reports")
+	publicURL := fs.String("public-url", "", "the https address people reach this server at, for rating links in chat messages")
 	mf := registerModelFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -79,6 +96,35 @@ read data and spend your model credits. Fix it in two lines:
   openssl rand -hex 24 > token && chmod 600 token
   log-analyzer serve --listen %s --token-file token
 Or keep the default (--listen 127.0.0.1:8080), which only this computer can reach.`, *listen, *listen)
+	}
+
+	// Chat and ratings are checked before anything starts, so a mistake stops the server with a clear message.
+	var sender *notify.Sender
+	if *notifyFile != "" {
+		addr, err := readSecretFile("--notify-url-file", *notifyFile)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		if sender, err = notify.New(addr); err != nil {
+			log.Fatalf("--notify-url-file: %v", err)
+		}
+	}
+	var ratings *rating.Log
+	if *ratingsFile != "" {
+		var err error
+		if ratings, err = rating.Open(*ratingsFile); err != nil {
+			log.Fatalf("%v", err)
+		}
+	}
+	pub := ""
+	if *publicURL != "" {
+		if sender == nil || ratings == nil {
+			log.Fatalf("--public-url puts rating links into chat messages, so it needs both --notify-url-file and --ratings-file.")
+		}
+		var err error
+		if pub, err = parsePublicURL(*publicURL); err != nil {
+			log.Fatalf("--public-url: %v", err)
+		}
 	}
 
 	rs := mf.resolve()
@@ -124,16 +170,36 @@ Or keep the default (--listen 127.0.0.1:8080), which only this computer can reac
 	if mode != "heuristic" {
 		modelLine = fmt.Sprintf("%s (%s). Logs are masked before they are sent", rs.Cfg.Model, rs.Cfg.Provider)
 	}
+	modelName := "rule-based"
+	if mode != "heuristic" {
+		modelName = rs.Cfg.Model
+	}
 	srv := serve.New(serve.Config{
 		Token: token, Namespaces: allowed, QueueMax: *queue, Timeout: *timeout, ResultTTL: *resultTTL,
 		LoopbackOnly: loopback, Mode: modelLine,
+		Notifier: sender, Ratings: ratings, PublicURL: pub, ModelName: modelName, Version: shortVersion(),
 	}, service)
 
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatalf("Cannot listen on %s: %v. Pick another port with --listen 127.0.0.1:9090", *listen, err)
 	}
-	printServeBanner(ln.Addr().String(), loopback, token != "", modelLine, mode, rs.APIKey == "" && !set["llm"], allowed)
+	var extra []string
+	if sender != nil {
+		format := "JSON"
+		if sender.IsSlack() {
+			format = "Slack format"
+		}
+		extra = append(extra, fmt.Sprintf("  Chat:   finished alert investigations are posted to %s (%s)", sender.Host(), format))
+	}
+	if ratings != nil {
+		how := "rate with: log-analyzer rate ID right|partly|wrong"
+		if pub != "" {
+			how = "one-tap links point to " + pub
+		}
+		extra = append(extra, fmt.Sprintf("  Ratings: %s (%s). Scorecard: log-analyzer ratings %s", ratings.Path(), how, ratings.Path()))
+	}
+	printServeBanner(ln.Addr().String(), loopback, token != "", modelLine, mode, rs.APIKey == "" && !set["llm"], allowed, extra)
 	if err := srv.Serve(ctx, ln); err != nil {
 		log.Fatalf("Server stopped: %v", err)
 	}
@@ -158,7 +224,7 @@ func loadToken(file string) string {
 	return tok
 }
 
-func printServeBanner(addr string, loopback, hasToken bool, modelLine, mode string, noKey bool, allowed []string) {
+func printServeBanner(addr string, loopback, hasToken bool, modelLine, mode string, noKey bool, allowed []string, extra []string) {
 	base := "http://" + addr
 	if strings.HasPrefix(addr, "[::]") || strings.HasPrefix(addr, "0.0.0.0") {
 		base = "http://localhost" + addr[strings.LastIndex(addr, ":"):]
@@ -177,8 +243,47 @@ func printServeBanner(addr string, loopback, hasToken bool, modelLine, mode stri
 	if len(allowed) > 0 {
 		fmt.Fprintf(os.Stderr, "  Only these namespaces: %s\n", strings.Join(allowed, ", "))
 	}
+	for _, l := range extra {
+		fmt.Fprintln(os.Stderr, l)
+	}
 	if noKey && mode == "heuristic" {
 		fmt.Fprintln(os.Stderr, "  No API key was found, so the built-in rules are used. Add --api-key-file FILE to use an AI model.")
 	}
 	fmt.Fprintf(os.Stderr, "\nTry it from another terminal:\n  log-analyzer --server %s%s --namespace shop\n\nFrom a script:\n  curl -X POST \"%s/v1/investigations?wait=true\"%s -d '{\"namespace\":\"shop\"}'\n\nCtrl+C stops it.\n\n", hostport, tokenFlag, base, auth)
+}
+
+// readSecretFile reads one value (an address, a key) from a file. The value is never shown.
+func readSecretFile(label, path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: cannot read %q: it does not exist or is not readable", label, path)
+	}
+	if info.IsDir() || info.Size() > 4096 {
+		return "", fmt.Errorf("%s: %q should be a small file that holds only the value", label, path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: cannot read %q", label, path)
+	}
+	v := strings.TrimSpace(string(raw))
+	if v == "" {
+		return "", fmt.Errorf("%s: %q is empty", label, path)
+	}
+	return v, nil
+}
+
+// parsePublicURL checks the address that goes into rating links: http(s), a host, and nothing after
+// it, because the rating page lives at the top of the server (a proxy that adds a path prefix is not supported).
+func parsePublicURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", fmt.Errorf("%q is not a web address. Use something like https://la.example.com", raw)
+	}
+	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", fmt.Errorf("%q must be only the address, with nothing after it: for example https://la.example.com", raw)
+	}
+	if u.Scheme == "http" && !serve.IsLoopbackAddr(u.Host) {
+		log.Printf("WARNING: --public-url uses http. The key in each rating link travels unencrypted. Put the service behind https.")
+	}
+	return u.Scheme + "://" + u.Host, nil
 }

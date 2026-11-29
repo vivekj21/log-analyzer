@@ -9,6 +9,12 @@ Token:        kubectl get secret {{ .Values.server.tokenSecret | default (printf
 Reach it:     kubectl port-forward svc/{{ .Release.Name }} 8080:{{ .Values.server.port }} -n {{ .Release.Namespace }}
 Ask it:       log-analyzer --server 127.0.0.1:8080 --token-file token --namespace {{ if .Values.server.namespaces }}{{ first .Values.server.namespaces }}{{ else }}NAMESPACE{{ end }}
 Reports are kept in memory for one hour and are lost when the pod restarts.
+{{- if .Values.server.notifySecret }}
+Chat: finished alert investigations are posted to the address in Secret {{ .Values.server.notifySecret }}. Point Alertmanager's webhook at http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc:{{ .Values.server.port }}/v1/alertmanager (with the token).
+{{- end }}
+{{- if .Values.server.ratings.enabled }}
+Ratings are kept on a disk. Scorecard: kubectl exec deploy/{{ .Release.Name }} -n {{ .Release.Namespace }} -- log-analyzer ratings /ratings/ratings.jsonl
+{{- end }}
 {{- else }}
 Investigation started as Job {{ .Release.Name }} (llm.mode={{ .Values.llm.mode }}).
 {{- if eq .Values.llm.mode "live" }}

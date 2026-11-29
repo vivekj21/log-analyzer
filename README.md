@@ -18,6 +18,11 @@ This tool finds the root cause when your app on Kubernetes has errors or is fail
 
 You can also give it just a log file. Without an AI service, built-in rules do a simpler version of the same job.
 
+It can also:
+
+- **Post answers to chat (ChatOps).** When an alert fires, the answer arrives in Slack by itself. See [docs/CHATOPS.md](docs/CHATOPS.md).
+- **Keep a scorecard.** People tap Right, Partly or Wrong on a report, and the scorecard shows how often it is right, so you know what to trust. See [docs/RATINGS.md](docs/RATINGS.md).
+
 ## Why trust it
 
 - **It is made to be safe.**
@@ -217,7 +222,7 @@ kubectl port-forward svc/la 8080:8080 &
 log-analyzer --server 127.0.0.1:8080 --token-file token --namespace shop
 ```
 
-The chart makes a random token (a Secret, mounted as a file) and keeps it when you upgrade. To use your own, create a Secret with the key `token` and set `server.tokenSecret`. The service uses the same read-only account as the Job, with one Role in each listed namespace. It speaks plain http: putting TLS in front of it is your ingress's job. Reports are kept in memory for one hour and are lost when the pod restarts. Model settings (`llm.*`) are the same as for the Job. See [docs/API.md](docs/API.md) for the calls.
+The chart makes a random token (a Secret, mounted as a file) and keeps it when you upgrade. To use your own, create a Secret with the key `token` and set `server.tokenSecret`. The service uses the same read-only account as the Job, with one Role in each listed namespace. It speaks plain http: putting TLS in front of it is your ingress's job. Reports are kept in memory for one hour and are lost when the pod restarts. Model settings (`llm.*`) are the same as for the Job. Chat and ratings are `server.notifySecret`, `server.publicUrl` and `server.ratings.enabled` (see [docs/CHATOPS.md](docs/CHATOPS.md) and [docs/RATINGS.md](docs/RATINGS.md)). See [docs/API.md](docs/API.md) for the calls.
 
 The chart grants read-only access to the investigated namespace only (`investigation.namespace`, which must already exist), and no ConfigMap access by default. Set `rbac.clusterWide=true` to allow reading every namespace; the node tool (`get_node_conditions`) needs that.
 
@@ -247,6 +252,8 @@ Run the first line in one terminal and the second in another. The second line is
 local run, with `--server`, and it prints the finished report. Scripts, dashboards and Alertmanager can
 make the same call over HTTP. The server listens on this computer only, so it needs no token. To open it
 to the network it needs one, and it refuses to start without it. Everything is in [docs/API.md](docs/API.md).
+
+To get the answers posted to Slack when an alert fires, add `--notify-url-file FILE`. To let people rate them and see a scorecard, add `--ratings-file FILE`. Both are optional: [docs/CHATOPS.md](docs/CHATOPS.md), [docs/RATINGS.md](docs/RATINGS.md).
 
 ## Verify a download
 
@@ -338,7 +345,7 @@ internal/protocol messages between agents
 internal/ttlmap   map whose idle entries expire
 evals/            attack cases and results
 deploy/helm       Helm chart
-docs/             SECURITY.md, CONFIG.md, API.md, DATA-FLOW.md, LIMITS.md, ROADMAP.md, guide/
+docs/             SECURITY.md, CONFIG.md, API.md, CHATOPS.md, RATINGS.md, DATA-FLOW.md, LIMITS.md, ROADMAP.md, guide/
 testdata/         sample logs
 incidents/        reports written by early runs
 ```

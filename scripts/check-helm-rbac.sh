@@ -57,4 +57,17 @@ echo "$OUT" | grep -q "secretName: mine" || fail "server: server.tokenSecret mus
 OUT=$(render $SRV --set rbac.clusterWide=true)
 echo "$OUT" | grep -q "^kind: ClusterRole$" || fail "server: clusterWide=true should give a ClusterRole"
 
+# Chat address, public address and ratings disk (server mode)
+OUT=$(render $SRV --set 'server.namespaces={shop}' --set server.notifySecret=chat --set server.ratings.enabled=true --set server.publicUrl=https://la.example.com)
+echo "$OUT" | grep -q -- '--notify-url-file=/var/run/secrets/la-notify/url' || fail "server: the chat address must be read from a mounted file"
+echo "$OUT" | grep -q "secretName: chat" || fail "server: server.notifySecret must be the mounted Secret"
+echo "$OUT" | grep -q -- '--ratings-file=/ratings/ratings.jsonl' || fail "server: ratings need the ratings file flag"
+echo "$OUT" | grep -q "^kind: PersistentVolumeClaim$" || fail "server: ratings need a disk"
+echo "$OUT" | grep -q -- '--public-url=https://la.example.com' || fail "server: server.publicUrl must reach the program"
+echo "$OUT" | grep -qE "https://hooks.slack.com|/services/T" && fail "server: the chat address must never be written into the chart output"
+OUT=$(render $SRV --set 'server.namespaces={shop}')
+echo "$OUT" | grep -qE "notify-url-file|ratings-file|public-url|PersistentVolumeClaim" && fail "server: chat and ratings must be off unless asked for"
+if helm template t deploy/helm/log-analyzer $SRV --set 'server.namespaces={shop}' --set server.publicUrl=https://x --set server.ratings.enabled=true >/dev/null 2>&1; then fail "server: publicUrl without notifySecret must be refused"; fi
+if helm template t deploy/helm/log-analyzer $SRV --set 'server.namespaces={shop}' --set server.publicUrl=https://x --set server.notifySecret=c >/dev/null 2>&1; then fail "server: publicUrl without ratings must be refused"; fi
+
 [ "$FAIL" = 0 ] && echo "check-helm-rbac: OK (namespaced read-only Role by default, cluster-wide only on request, no secrets, no write verbs; same for the web service)" || exit 1

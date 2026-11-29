@@ -44,9 +44,10 @@ curl -X POST "http://127.0.0.1:8080/v1/investigations?wait=true" -d '{"namespace
 
 | Call | What it does |
 |---|---|
-| `POST /v1/investigations` | Start one. Body: `{"namespace":"shop"}`. Optional: `service`, `symptom`, `since` (for example `30m`). Add `?wait=true` to get the report in the same call. Without it you get `202` and an `id`. |
+| `POST /v1/investigations` | Start one. Body: `{"namespace":"shop"}`. Optional: `service`, `symptom`, `since` (for example `30m`), `notify` (`true` also posts the result to the chat address; see [CHATOPS.md](CHATOPS.md)). Add `?wait=true` to get the report in the same call. Without it you get `202` and an `id`. |
 | `GET /v1/investigations/{id}` | The report. `202` while it is still running. Add `?format=md` for text to paste into a chat or a ticket. |
 | `GET /v1/investigations` | The 50 most recent ones, newest first. |
+| `POST /v1/investigations/{id}/rating` | Say whether a report was right. Body: `{"rating":"right"}` (or `partly`, `wrong`), optional `"note"`. Needs `--ratings-file`; see [RATINGS.md](RATINGS.md). Possible for 7 days after the report finished. |
 | `POST /v1/alertmanager` | Alertmanager webhook (see below). |
 | `GET /healthz` | Health check. Never needs a token. |
 

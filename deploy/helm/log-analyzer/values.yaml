@@ -24,6 +24,14 @@ server:                 # false = one-off Job (above). true = an always-on web s
   port: 8080
   queue: 5              # investigations that may wait behind the running one
   timeout: 10m          # longest time one investigation may run
+  notifySecret: ""      # name of a Secret with the key "url": post finished alert investigations to this chat address
+                        # (a Slack incoming webhook, or any https address that accepts JSON). Empty = no chat messages
+  publicUrl: ""         # https://la.example.com : the address people reach the service at. Puts one-tap
+                        # Right / Partly / Wrong links in the chat messages. Needs notifySecret and ratings.enabled
+  ratings:
+    enabled: false      # keep people's ratings of reports (needs a small disk), so there is a scorecard
+    size: 100Mi
+    existingClaim: ""
   serviceType: ClusterIP   # TLS (https) is your ingress's job: the service speaks plain http inside the cluster
 investigation:
   namespace: default

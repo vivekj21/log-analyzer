@@ -20,9 +20,16 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "serve" {
-		runServe(os.Args[2:])
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "serve":
+			runServe(os.Args[2:])
+			return
+		case "rate":
+			os.Exit(runRate(os.Args[2:]))
+		case "ratings":
+			os.Exit(runRatings(os.Args[2:]))
+		}
 	}
 	var (
 		logFile      = flag.String("log-file", "", "Path to a raw log file to analyze (offline rules, plus a model service if a key is set)")

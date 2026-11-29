@@ -29,6 +29,7 @@ type createRequest struct {
 	Service   string `json:"service"`
 	Symptom   string `json:"symptom"`
 	Since     string `json:"since"`
+	Notify    bool   `json:"notify"` // also post the result to the chat address
 }
 
 // problem is a rejected request, in words a person can act on.

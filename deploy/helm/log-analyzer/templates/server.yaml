@@ -1,4 +1,10 @@
 {{- if .Values.server.enabled }}
+{{- if and .Values.server.publicUrl (not .Values.server.notifySecret) }}
+{{- fail "server.publicUrl puts rating links into chat messages, so it needs server.notifySecret" }}
+{{- end }}
+{{- if and .Values.server.publicUrl (not .Values.server.ratings.enabled) }}
+{{- fail "server.publicUrl puts rating links into chat messages, so it needs server.ratings.enabled=true" }}
+{{- end }}
 {{- $tokenSecret := .Values.server.tokenSecret }}
 {{- if not $tokenSecret }}
 {{- $tokenSecret = printf "%s-token" .Release.Name }}
@@ -15,6 +21,20 @@ metadata:
 type: Opaque
 stringData:
   token: {{ $tok | quote }}
+---
+{{- end }}
+{{- if and .Values.server.ratings.enabled (not .Values.server.ratings.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-ratings
+  labels:
+    app.kubernetes.io/name: log-analyzer
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.server.ratings.size }}
 ---
 {{- end }}
 apiVersion: apps/v1
@@ -58,6 +78,15 @@ spec:
             {{- if .Values.server.namespaces }}
             - {{ printf "--namespaces=%s" (join "," .Values.server.namespaces) | quote }}
             {{- end }}
+            {{- if .Values.server.notifySecret }}
+            - "--notify-url-file=/var/run/secrets/la-notify/url"
+            {{- end }}
+            {{- if .Values.server.ratings.enabled }}
+            - "--ratings-file=/ratings/ratings.jsonl"
+            {{- end }}
+            {{- if .Values.server.publicUrl }}
+            - {{ printf "--public-url=%s" .Values.server.publicUrl | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.server.port }}
@@ -85,6 +114,15 @@ spec:
             - name: token
               mountPath: /var/run/secrets/la-token
               readOnly: true
+            {{- if .Values.server.notifySecret }}
+            - name: notify
+              mountPath: /var/run/secrets/la-notify
+              readOnly: true
+            {{- end }}
+            {{- if .Values.server.ratings.enabled }}
+            - name: ratings
+              mountPath: /ratings
+            {{- end }}
             {{- if eq .Values.llm.mode "live" }}
             {{- include "log-analyzer.keyMount" . | trim | nindent 12 }}
             {{- end }}
@@ -98,6 +136,20 @@ spec:
             items:
               - key: token
                 path: token
+        {{- if .Values.server.notifySecret }}
+        - name: notify
+          secret:
+            secretName: {{ .Values.server.notifySecret }}
+            defaultMode: 0440
+            items:
+              - key: url
+                path: url
+        {{- end }}
+        {{- if .Values.server.ratings.enabled }}
+        - name: ratings
+          persistentVolumeClaim:
+            claimName: {{ .Values.server.ratings.existingClaim | default (printf "%s-ratings" .Release.Name) }}
+        {{- end }}
         {{- if eq .Values.llm.mode "live" }}
         {{- include "log-analyzer.keyVolume" . | trim | nindent 8 }}
         {{- end }}

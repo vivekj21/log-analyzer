@@ -17,6 +17,12 @@ Log Analyzer is an early release (v0.1.0). This page lists what you should know 
 - **It suggests fixes and never applies them.** This is by design.
 - **Not yet run on a production cluster.** The Helm chart and the Docker image passed tests on a local k3d cluster, with the rule-based model and with live Gemini.
 
+## Chat and ratings
+- **Slack links, not buttons.** Slack incoming webhooks cannot show real buttons, so people tap links that open a small page. Real buttons need a Slack app, which is not built yet.
+- **Ratings are only as good as the people giving them.** A few ratings prove little: the scorecard says so below 20.
+- **Reports and rating links live in memory** (7 days for ratings, 1 hour for reports), so a restart closes them. The ratings file is kept.
+- **No login on the rating page.** The key in the link is its only credential. Put TLS in front of the service.
+
 ## Running it
 - **Model names expire.** Keep `--model` current. Free tiers have low limits.
 - **The REST API (`log-analyzer serve`) is new.** It runs one investigation at a time, keeps reports in memory for an hour, speaks plain HTTP (put TLS in front of it when you open it to the network) and has not run against a production cluster. See [API.md](API.md).

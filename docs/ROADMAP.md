@@ -16,7 +16,7 @@ structured reports whose quoted evidence is checked against the tool output, and
 
 ## Next: make it easy to adopt
 5. Done: a Helm Deployment and Service for `serve` (`server.enabled=true`), tested on k3d. Still open: a TLS option, and a test under real load.
-6. Push finished reports to Slack or a webhook, so nobody has to poll when an alert fires.
+6. Done: finished alert investigations are posted to Slack or a webhook (docs/CHATOPS.md), people can rate reports, and `log-analyzer ratings FILE` prints a scorecard (docs/RATINGS.md). Still open: real Slack buttons (needs a Slack app), a TLS option, and trying it with real teams.
 
 ## Later: after the core is solid
 Investigation record (an append-only, redacted audit trail with a retention period), observability,

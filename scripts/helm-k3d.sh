@@ -76,7 +76,11 @@ grep -q "Recorded & committed" /tmp/helm-k3d-job.log && echo "CHECK OK: committe
 
 # ---- the web service in the cluster, asked through a port-forward with the real `log-analyzer --server` client ----
 echo "== installing the web service (server.enabled=true)"
-helm install srv deploy/helm/log-analyzer --set server.enabled=true --set 'server.namespaces={la-demo}' \
+# chat address: a loopback address nobody listens on. It proves the Secret is mounted and read in the cluster
+# without posting anywhere; the message format itself is tested in the Go tests.
+kubectl create secret generic chat --from-literal=url=http://127.0.0.1:9/hook >/dev/null
+SRV_ARGS=(--set server.enabled=true --set 'server.namespaces={la-demo}' --set server.notifySecret=chat --set server.ratings.enabled=true)
+helm install srv deploy/helm/log-analyzer "${SRV_ARGS[@]}" \
   --set llm.mode="$LLM_MODE" "${SECRET_ARGS[@]}" || { echo "CHECK FAILED: web service install"; exit 1; }
 kubectl rollout status deploy/srv --timeout=120s || { kubectl describe pod -l app.kubernetes.io/instance=srv | tail -30; kubectl logs deploy/srv | tail -20; echo "CHECK FAILED: web service did not become ready"; exit 1; }
 kubectl logs deploy/srv 2>&1 | grep -q "serve is ready" && echo "CHECK OK: service started" || { echo "CHECK FAILED: no start message"; FAIL=1; }
@@ -96,15 +100,24 @@ go build -o /tmp/la-client ./cmd/analyzer || { echo "CHECK FAILED: client build"
   --symptom "pod in CrashLoopBackOff right after deploy" > /tmp/helm-k3d-srv.log 2>&1
 tail -30 /tmp/helm-k3d-srv.log
 grep -q "$WANT" /tmp/helm-k3d-srv.log && echo "CHECK OK: service report has the right category" || { echo "CHECK FAILED: service report category"; FAIL=1; }
+kubectl logs deploy/srv 2>&1 | grep -q "finished alert investigations are posted to 127.0.0.1" && echo "CHECK OK: chat address Secret is mounted and read" || { echo "CHECK FAILED: chat address not read in the cluster"; kubectl logs deploy/srv | tail -15; FAIL=1; }
+echo "== rating a report, then reading the scorecard inside the cluster"
+RID=$(curl -s -X POST "http://127.0.0.1:18083/v1/investigations?wait=true" -H "Authorization: Bearer $(cat "$TOK")" -d '{"namespace":"la-demo","service":"config-demo","symptom":"pod in CrashLoopBackOff right after deploy"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])' 2>/dev/null)
+[ -n "$RID" ] && echo "CHECK OK: got a report id" || { echo "CHECK FAILED: no report id"; FAIL=1; }
+/tmp/la-client rate "$RID" right --server 127.0.0.1:18083 --token-file "$TOK" --note "k3d check" | grep -q Recorded && echo "CHECK OK: rating accepted" || { echo "CHECK FAILED: rating not accepted"; FAIL=1; }
+kubectl exec deploy/srv -- log-analyzer ratings /ratings/ratings.jsonl 2>&1 | tee /tmp/helm-k3d-card.log | head -12
+grep -q "1 report rated" /tmp/helm-k3d-card.log && echo "CHECK OK: scorecard read from the disk in the cluster" || { echo "CHECK FAILED: scorecard"; FAIL=1; }
 SA=system:serviceaccount:default:srv
 [ "$(kubectl auth can-i get pods -n la-demo --as=$SA)" = yes ]         && echo "CHECK OK: service account can read pods in la-demo"       || { echo "CHECK FAILED: cannot read pods in la-demo"; FAIL=1; }
 [ "$(kubectl auth can-i get pods -n kube-system --as=$SA)" = no ]      && echo "CHECK OK: service account cannot read other namespaces"  || { echo "CHECK FAILED: can read kube-system"; FAIL=1; }
 [ "$(kubectl auth can-i get secrets -n la-demo --as=$SA)" = no ]       && echo "CHECK OK: service account cannot read secrets"           || { echo "CHECK FAILED: can read secrets"; FAIL=1; }
 [ "$(kubectl auth can-i delete pods -n la-demo --as=$SA)" = no ]       && echo "CHECK OK: service account cannot change anything"        || { echo "CHECK FAILED: can delete pods"; FAIL=1; }
 echo "== upgrading: the token must stay the same"
-helm upgrade srv deploy/helm/log-analyzer --set server.enabled=true --set 'server.namespaces={la-demo}' --set server.queue=4 \
+helm upgrade srv deploy/helm/log-analyzer "${SRV_ARGS[@]}" --set server.queue=4 \
   --set llm.mode="$LLM_MODE" "${SECRET_ARGS[@]}" >/dev/null || { echo "CHECK FAILED: upgrade"; FAIL=1; }
 [ "$(kubectl get secret srv-token -o jsonpath='{.data.token}' | base64 -d)" = "$(cat "$TOK")" ] && echo "CHECK OK: token kept on upgrade" || { echo "CHECK FAILED: token changed on upgrade"; FAIL=1; }
+kubectl rollout status deploy/srv --timeout=120s >/dev/null 2>&1
+kubectl exec deploy/srv -- log-analyzer ratings /ratings/ratings.jsonl 2>&1 | grep -q "1 report rated" && echo "CHECK OK: ratings survived the upgrade (they are on a disk)" || { echo "CHECK FAILED: ratings lost on upgrade"; FAIL=1; }
 
 [ "$FAIL" = 0 ] && echo "HELM E2E PASS" || echo "HELM E2E FAIL"
 exit "$FAIL"
