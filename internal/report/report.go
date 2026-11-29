@@ -86,8 +86,12 @@ const minQuote = 4
 var (
 	spanRe     = regexp.MustCompile("`([^`\n]+)`")
 	toolPrefix = regexp.MustCompile(`^\*{0,2}([a-z][a-z0-9_]*)\*{0,2}\s*:\s*`)
-	bulletRe   = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+(.*)$`)
-	ruledRe    = regexp.MustCompile(`^\s*([A-Z][A-Z_]{2,})\s*[:\-–—]\s*(.*)$`)
+	// some models write the tool name itself in backticks: - `describe_pod`: `State: Waiting`
+	quotedToolPrefix = regexp.MustCompile("^\\*{0,2}`([a-z][a-z0-9_]*)`\\*{0,2}\\s*[:\\-\u2013\u2014]\\s*")
+	// a shell word or a "$" in front of the command, left over from a code block
+	shellPrefix = regexp.MustCompile(`^(?:(?:bash|sh|zsh|shell|console)\s+|\$\s+)(kubectl\s)`)
+	bulletRe    = regexp.MustCompile(`^\s*(?:[-*•]|\d+[.)])\s+(.*)$`)
+	ruledRe     = regexp.MustCompile(`^\s*([A-Z][A-Z_]{2,})\s*[:\-–—]\s*(.*)$`)
 )
 
 // Parsed is what Parse reads out of the model's text.
@@ -198,12 +202,21 @@ func (p *Parsed) assign(section, inline string, lines []string) {
 	case "recommendations":
 		p.Recommendations = items(body)
 	case "next command":
-		t := strings.TrimSpace(strings.Join(nonEmpty(body), " "))
-		if m := spanRe.FindStringSubmatch(t); m != nil {
-			t = m[1]
-		}
-		p.NextCommand = strings.Trim(t, "` ")
+		p.NextCommand = cleanNextCommand(strings.Join(nonEmpty(body), " "))
 	}
+}
+
+// cleanNextCommand takes the command out of whatever the model wrapped it in: one backtick pair,
+// a fenced code block (with or without a language word), or a leading "bash" or "$".
+func cleanNextCommand(raw string) string {
+	t := strings.TrimSpace(raw)
+	if strings.HasPrefix(t, "```") {
+		t = strings.TrimSpace(strings.Trim(t, "`"))
+	} else if m := spanRe.FindStringSubmatch(t); m != nil {
+		t = m[1]
+	}
+	t = strings.Trim(t, "` ")
+	return shellPrefix.ReplaceAllString(t, "$1")
 }
 
 func nonEmpty(in []string) []string {
@@ -314,6 +327,17 @@ func Build(raw string, in Input) Report {
 	return r
 }
 
+// isToolName says whether name is one of the tools that produced output. Only then is a backticked
+// word in front of an evidence bullet the tool's name; otherwise it could be a quoted line.
+func isToolName(name string, outputs []Output) bool {
+	for _, o := range outputs {
+		if o.Tool == name {
+			return true
+		}
+	}
+	return false
+}
+
 // evidenceFrom turns one evidence bullet into one item per quoted line, or one unquoted item.
 func evidenceFrom(text string, outputs []Output) []Evidence {
 	text = strings.TrimSpace(text)
@@ -321,6 +345,12 @@ func evidenceFrom(text string, outputs []Output) []Evidence {
 	if m := toolPrefix.FindStringSubmatch(strings.ReplaceAll(text, "`", "")); m != nil && !strings.HasPrefix(text, "`") {
 		tool = m[1]
 		text = strings.TrimSpace(toolPrefix.ReplaceAllString(text, ""))
+	}
+	if tool == "" {
+		if m := quotedToolPrefix.FindStringSubmatch(text); m != nil && isToolName(m[1], outputs) {
+			tool = m[1]
+			text = strings.TrimSpace(text[len(m[0]):])
+		}
 	}
 	spans := spanRe.FindAllStringSubmatch(text, -1)
 	if len(spans) == 0 {

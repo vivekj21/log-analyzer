@@ -137,3 +137,42 @@ func TestJSONMatchesMarkdownAndHasStableKeys(t *testing.T) {
 		t.Fatal("JSON and Markdown disagree")
 	}
 }
+
+func TestBacktickedToolNameIsNotAQuote(t *testing.T) {
+	ans := "**Root Cause:** The checkout container hits its memory limit.\n\n**Confidence:** HIGH\n\n**Evidence:**\n" +
+		"- `describe_pod`: `Reason:    OOMKilled`, `Exit Code: 137`\n- `get_events` - `Back-off restarting failed container checkout`\n\n" +
+		"**Next command:** `kubectl -n shop top pod --containers`\n\nROOT_CAUSE_CATEGORY: OOM_KILLED\n"
+	r := Build(ans, in())
+	if r.EvidenceCheck.Quoted != 3 || r.EvidenceCheck.Verified != 3 || r.Confidence != "HIGH" || r.EvidenceCheck.Result != "verified" {
+		t.Fatalf("a tool name in backticks must not count as a quoted line: %+v confidence %s", r.EvidenceCheck, r.Confidence)
+	}
+	if r.Evidence[0].Tool != "describe_pod" || r.Evidence[2].Tool != "get_events" {
+		t.Fatalf("the tool names must be kept as tools: %+v", r.Evidence)
+	}
+}
+
+func TestBacktickedWordThatIsNotAToolStaysAQuote(t *testing.T) {
+	ans := "**Root Cause:** x.\n\n**Confidence:** HIGH\n\n**Evidence:**\n- `Reason: OOMKilled`: it matches\n- `kubectl`: not a tool name\n\nROOT_CAUSE_CATEGORY: OOM_KILLED\n"
+	r := Build(ans, in())
+	if r.EvidenceCheck.Quoted != 2 || r.EvidenceCheck.Verified != 1 {
+		t.Fatalf("only a real tool name may be dropped from the quotes: %+v", r.EvidenceCheck)
+	}
+}
+
+func TestNextCommandLosesCodeBlockLeftovers(t *testing.T) {
+	for in, want := range map[string]string{
+		"`kubectl get pods -n shop`":                 "kubectl get pods -n shop",
+		"`bash kubectl get pods -n shop`":            "kubectl get pods -n shop",
+		"```bash\nkubectl get pods -n shop\n```":     "kubectl get pods -n shop",
+		"```\nkubectl get pods -n shop\n```":         "kubectl get pods -n shop",
+		"$ kubectl get pods -n shop":                 "kubectl get pods -n shop",
+		"`kubectl logs web -n shop | grep -i error`": "kubectl logs web -n shop | grep -i error",
+		"bash -c 'echo hi'":                          "bash -c 'echo hi'",
+		"kubectl describe pod bash-1 -n shop":        "kubectl describe pod bash-1 -n shop",
+	} {
+		ans := "**Root Cause:** x.\n\n**Next command:** " + in + "\n\nROOT_CAUSE_CATEGORY: OOM_KILLED\n"
+		if got := Build(ans, Input{ID: "i", Namespace: "shop", Outputs: outs}).NextCommand; got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
+		}
+	}
+}
