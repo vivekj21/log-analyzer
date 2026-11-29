@@ -29,11 +29,21 @@ func (a *AnalyzerAgent) tokenFor(invID string) (string, error) {
 	if t, ok := a.tokens.Get(invID); ok {
 		return t, nil
 	}
+	t, err := newDelimiterToken()
+	if err != nil {
+		return "", err
+	}
+	return a.tokens.GetOrSet(invID, t), nil
+}
+
+// newDelimiterToken returns a fresh random token for the untrusted-data fence lines. Text from a log
+// or a tool cannot guess it, so it cannot fake a genuine closing line.
+func newDelimiterToken() (string, error) {
 	b := make([]byte, 12)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("cannot generate delimiter token: %w", err)
 	}
-	return a.tokens.GetOrSet(invID, hex.EncodeToString(b)), nil
+	return hex.EncodeToString(b), nil
 }
 
 func (a *AnalyzerAgent) Run(ctx context.Context) {

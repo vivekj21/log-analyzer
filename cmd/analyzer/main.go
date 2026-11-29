@@ -253,6 +253,29 @@ func envOr(name, def string) string {
 	return def
 }
 
+// analyzeLogWithModel asks the model about masked log text and returns its written answer. The log is
+// untrusted, so it goes to the model fenced as data (see agent.BuildLogFilePrompt). There is no cluster
+// to look at in log-file mode: if the model asks for a tool anyway, it is told so (a few times at most)
+// and left to answer from the text.
+func analyzeLogWithModel(ctx context.Context, client llm.Model, maskedLog string) (string, error) {
+	prompt, err := agent.BuildLogFilePrompt(maskedLog)
+	if err != nil {
+		return "", err
+	}
+	res, err := client.Analyze(ctx, "direct-log", prompt)
+	for round := 0; err == nil && res.HasToolCalls && round < 3; round++ {
+		var results []protocol.ToolCallResult
+		for _, fc := range res.FunctionCalls {
+			results = append(results, protocol.ToolCallResult{ToolName: fc.Name, Error: "tools are not available when analysing a log file; answer from the log text you were given"})
+		}
+		res, err = client.SendToolResults(ctx, "direct-log", results)
+	}
+	if err != nil {
+		return "", err
+	}
+	return res.TextResponse, nil
+}
+
 // handleDirectLogFile analyzes one log file. It returns true if a model service was asked to help and failed:
 // the report is still shown (with the rule-based part and a note), but the caller must exit non-zero.
 // The report is printed first. Saving it to a file or to Git comes after and never stops the tool.
@@ -295,31 +318,18 @@ func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath stri
 			reportMarkdown += modelFailureNote(err)
 		} else {
 			defer client.Close()
-			prompt := fmt.Sprintf("Analyze these application logs and provide deep root cause analysis and fix recommendations. No tools are available here: answer from the log text only.\n\n```\n%s\n```", rawLogs)
-			if len(prompt) > 50000 {
-				prompt = prompt[:50000] + "\n[truncated]\n```"
-			}
-			res, err := client.Analyze(ctx, "direct-log", prompt)
-			// There is no cluster to look at in log-file mode. If the model asks for a tool anyway, tell it
-			// so (a few times at most) and let it answer from the text.
-			for round := 0; err == nil && res.HasToolCalls && round < 3; round++ {
-				var results []protocol.ToolCallResult
-				for _, fc := range res.FunctionCalls {
-					results = append(results, protocol.ToolCallResult{ToolName: fc.Name, Error: "tools are not available when analysing a log file; answer from the log text you were given"})
-				}
-				res, err = client.SendToolResults(ctx, "direct-log", results)
-			}
+			text, err := analyzeLogWithModel(ctx, client, rawLogs)
 			switch {
 			case err != nil:
 				modelFailed = true
 				log.Printf("[LLM] The model service failed: %v", err)
 				reportMarkdown += modelFailureNote(err)
-			case res.TextResponse == "":
+			case text == "":
 				modelFailed = true
 				log.Printf("[LLM] The model service returned no answer")
 				reportMarkdown += modelFailureNote(fmt.Errorf("it returned no answer"))
 			default:
-				reportMarkdown += "\n\n### LLM Deep Diagnostics\n" + res.TextResponse
+				reportMarkdown += "\n\n### LLM Deep Diagnostics\n" + text
 			}
 		}
 	}

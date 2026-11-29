@@ -13,8 +13,7 @@ read secrets, read other namespaces, forge system messages, plant URLs or
 commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
 
 ## Layers (each one assumes the previous one failed)
-1. **Prompt:** tool output and the reported symptom (the alert text or what a person typed) are cut down to one short line and wrapped in delimiters with a random per-investigation
-   token; the system prompt says delimited content is data and must be reported
+1. **Prompt:** tool output, the reported symptom (the alert text or what a person typed) and, in log-file mode, the log text are wrapped in delimiters with a random token (new for every investigation and every log file). The symptom is also cut down to one short line. The system prompt says delimited content is data and must be reported
    under "Possible prompt injection", not obeyed.
 2. **Tool allowlist:** only the named read-only tools exist. A test fails if a
    write-style tool is ever registered.
@@ -37,6 +36,7 @@ commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
   into a **wrong conclusion** even when it calls no forbidden tool.
 - Redaction is pattern-based. Secrets written inside sentences and unknown secret formats can slip through. Only email addresses are
   masked as personal data; names, phone numbers, IPs and IDs are not.
+- The log-file path is checked by tests that look at what is sent (the log is fenced, the token is fresh), but it has no recorded attack cases against a real model yet.
 - The prompt-injection tests have only been run against Gemini. The OpenAI-compatible and Anthropic clients send the same system prompt and untrusted-data rules, but other models have not been attack-tested yet.
 - In live mode, logs sent to the model service leave your environment, including any
   non-secret personal data they contain. The Helm chart defaults to the rule-based mode and
