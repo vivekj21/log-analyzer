@@ -7,6 +7,8 @@ Log Analyzer is an early release (v0.1.0). This page lists what you should know 
 - **The safety tests are small.** There are 8 hand-written prompt-injection cases, run on one model and one run. The model resisted them even without the code guards, so the guards are insurance, proven by deterministic tests.
 - **Only Gemini has been attack-tested.** The OpenAI-compatible and Anthropic providers have not been run against those 8 attacks yet.
 
+- **A long log is read in parts.** Nothing is cut off, but each part is read on its own and a last request combines the notes. A cause that needs lines from two different parts at once is seen only through the notes, and this has not been measured on real models yet.
+
 ## Your data
 - **Masking is pattern-based.** It covers secrets and email addresses. Unknown secret formats and other personal data can slip through. See [DATA-FLOW.md](DATA-FLOW.md).
 - **In live mode, logs are sent to the model service you chose** and leave your environment, unless it runs on your own machine. Free tiers of some services may be read or used for training. Read [DATA-FLOW.md](DATA-FLOW.md) before using real data.

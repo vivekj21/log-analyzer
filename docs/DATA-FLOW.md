@@ -14,7 +14,7 @@ The safe default is less accurate on purpose. You switch to live mode yourself, 
 
 ## What is sent to the model service in live mode
 - **Cluster investigation:** the symptom text you typed, and the output of the read-only kubectl tools the AI asks for (for example pod lists, events, pod logs, deployment specs). Names of namespaces, pods and services appear in that text.
-- **Log-file mode:** if a model API key is set, the last 50,000 characters of the file (the end of a log is where a crash usually is). A partial first line is left out. With no key, or with `--llm heuristic`, nothing is sent.
+- **Log-file mode:** if a model API key is set, the whole file, masked. A file longer than one part (50,000 characters, `--log-chunk-chars`) is read in parts: each part is its own request for notes, and a last request sends the notes (written by the model from your log) to be combined. Nothing is cut off. At most 8 parts are read (`--log-max-parts`); a longer file is not sent at all, you are told, and you can raise the limit. With no key, or with `--llm heuristic`, nothing is sent.
 - The AI's answers come back and are used to write the report.
 
 ## What is masked first

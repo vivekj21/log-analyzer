@@ -12,7 +12,42 @@ It reads your logs and cluster details, explains the cause in plain words, and c
 
 > **Built to be safe: read-only.** It can look at your cluster to diagnose problems, but it cannot change anything in it. Even if the AI is wrong or tricked, it can only run a short list of read-only commands.
 
+## What it is
+
+When an app on Kubernetes breaks, someone has to read through logs and cluster details to find out why. That reading takes time, often at night. Log Analyzer does the first round of it for you.
+
+- **You give it** a log file, or the name of a namespace in a live cluster.
+- **You get** a short report in plain words: what most likely went wrong, how urgent it is, and what to try next.
+- **It only reads.** It never changes anything. Fixes come as text suggestions, and a person decides.
+
+It works in two ways. With an **AI model** that you choose, it gives the best answers. Without one, simple built-in rules give a rougher answer, and nothing leaves your computer.
+
+## What a report looks like
+
+The top of a report, from the built-in rules (no AI model, no key):
+
+```
+## Autonomous Log Analysis
+- **Diagnosed Issue:** Container Termination via OOM (Out Of Memory)
+- **Severity:** P0
+- **Root Cause Deduction:** Application memory usage exceeded Kubernetes pod resource limits or JVM/Runtime max heap.
+```
+
+`P0` is the most urgent level.
+
+## Why trust it
+
+- **It cannot change your cluster.** It runs only read-only commands from a short allowed list, with no shell. A test fails if a write tool is ever added.
+- **Your data stays with you.** Nothing is sent to an AI service unless you set one up, and you choose which. Secrets and email addresses are masked first. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
+- **Logs and alert text are treated as data, never as orders.** It was tested against 8 prompt-injection attack cases, all defended (so far on Gemini only). More: [docs/SECURITY.md](docs/SECURITY.md).
+- **Quoted evidence is checked.** In an investigation report, every line quoted as evidence is looked up in what the tools really returned, and the report says if some were not found.
+- **It publishes its score, including where it fails:** [accuracy/RESULTS.md](accuracy/RESULTS.md).
+- **Downloads can be verified.** Releases are signed, with build provenance and a software bill of materials: [docs/INSTALL.md](docs/INSTALL.md#verify-a-download).
+- **Ratings stay in your deployment.** They are never sent to a central place.
+
 ## Try it in 2 minutes
+
+Want to see it on your own log? You need one file and a log.
 
 **1. Download one file** for your computer from the [Releases page](https://github.com/vivekj21/log-analyzer/releases) and unpack it. You get one program, `log-analyzer`. Nothing else needs installing. (Which file? Windows, Mac or Linux: see [docs/INSTALL.md](docs/INSTALL.md).)
 
@@ -30,16 +65,7 @@ You get a report on the screen. Nothing is saved and nothing is sent anywhere: s
 log-analyzer --log-file app.log --api-key-file key.txt
 ```
 
-With a key, masked log text (secrets and email addresses hidden) is also sent to the AI service you choose. Gemini is the default; Groq, OpenAI, Claude and others work too: [docs/MODELS.md](docs/MODELS.md).
-
-Example of the first lines of a report from the built-in rules (no key):
-
-```
-## Autonomous Log Analysis
-- **Diagnosed Issue:** Container Termination via OOM (Out Of Memory)
-- **Severity:** P0
-- **Root Cause Deduction:** Application memory usage exceeded Kubernetes pod resource limits or JVM/Runtime max heap.
-```
+With a key, masked log text (secrets and email addresses hidden) is also sent to the AI service you choose. Gemini is the default; Groq, OpenAI, Claude and others work too: [docs/MODELS.md](docs/MODELS.md). A long log is not cut off: it is read in parts and the notes are combined ([docs/DATA-FLOW.md](docs/DATA-FLOW.md)).
 
 ## It can also
 
@@ -52,16 +78,6 @@ Example of the first lines of a report from the built-in rules (no key):
 | Get the answer in **Slack** when an alert fires | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
 | Know **how often it is right** on your own incidents | people tap Right, Partly or Wrong; a scorecard adds them up, per deployment | [docs/RATINGS.md](docs/RATINGS.md) |
 | Call it from **scripts and dashboards** | `log-analyzer serve`, a REST API | [docs/API.md](docs/API.md) |
-
-## Why trust it
-
-- **It cannot change your cluster.** It runs only read-only commands from a short allowed list, with no shell. A test fails if a write tool is ever added.
-- **Your data stays with you.** Nothing is sent to an AI service unless you set one up, and you choose which. Secrets and email addresses are masked first. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
-- **Logs and alert text are treated as data, never as orders.** It was tested against 8 prompt-injection attack cases, all defended (so far on Gemini only). More: [docs/SECURITY.md](docs/SECURITY.md).
-- **Quoted evidence is checked.** In an investigation report, every line quoted as evidence is looked up in what the tools really returned, and the report says if some were not found.
-- **It publishes its score, including where it fails:** [accuracy/RESULTS.md](accuracy/RESULTS.md).
-- **Downloads can be verified.** Releases are signed, with build provenance and a software bill of materials: [docs/INSTALL.md](docs/INSTALL.md#verify-a-download).
-- **Ratings stay in your deployment.** They are never sent to a central place.
 
 ## How it works
 

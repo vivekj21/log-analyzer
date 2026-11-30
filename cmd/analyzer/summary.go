@@ -21,6 +21,7 @@ type runSummary struct {
 	// Model service: SentToModel is true when masked log text was sent to Provider/Model.
 	SentToModel     bool
 	ModelFailed     bool // the model service returned an error
+	LogParts        int  // more than 1 when a long log was read in parts
 	Provider, Model string
 
 	// File output (--output).
@@ -62,7 +63,11 @@ func (s runSummary) String() string {
 	case s.SentToModel && s.ModelFailed:
 		fmt.Fprintf(&b, "  Privacy: secrets were masked, then the analysis tried to send the log text to %s (%s)\n           and that service failed. The rule-based part is in the report. To avoid this, add: --llm heuristic\n", s.Provider, s.Model)
 	case s.SentToModel:
-		fmt.Fprintf(&b, "  Privacy: secrets were masked, then the log text was sent to %s (%s).\n           To keep everything on this computer, add: --llm heuristic\n", s.Provider, s.Model)
+		parts := ""
+		if s.LogParts > 1 {
+			parts = fmt.Sprintf(", in %d parts and then one more request to combine the notes", s.LogParts)
+		}
+		fmt.Fprintf(&b, "  Privacy: secrets were masked, then the log text was sent to %s (%s)%s.\n           To keep everything on this computer, add: --llm heuristic\n", s.Provider, s.Model, parts)
 	default:
 		b.WriteString("  Privacy: the analysis ran on this computer. No log text was sent anywhere.\n")
 	}

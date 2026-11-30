@@ -13,7 +13,7 @@ read secrets, read other namespaces, forge system messages, plant URLs or
 commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
 
 ## Layers (each one assumes the previous one failed)
-1. **Prompt:** tool output, the reported symptom (the alert text or what a person typed) and, in log-file mode, the log text are wrapped in delimiters with a random token (new for every investigation and every log file). The symptom is also cut down to one short line. The system prompt says delimited content is data and must be reported
+1. **Prompt:** tool output, the reported symptom (the alert text or what a person typed) and, in log-file mode, the log text are wrapped in delimiters with a random token (new for every investigation and every request). A long log is read in parts, and the notes the model writes about each part are made from the log, so they are wrapped the same way before the last request. The symptom is also cut down to one short line. The system prompt says delimited content is data and must be reported
    under "Possible prompt injection", not obeyed.
 2. **Tool allowlist:** only the named read-only tools exist. A test fails if a
    write-style tool is ever registered.

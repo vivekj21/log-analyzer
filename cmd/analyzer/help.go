@@ -46,6 +46,8 @@ AI MODEL (optional: without a key, built-in rules run and nothing leaves your co
   --allow-http         allow plain http to a model server on another machine (not encrypted)
   --gemini-key-file F  same as --api-key-file; kept for existing setups
   --llm MODE           live (default), heuristic (rules only, nothing sent), record, replay
+  --log-chunk-chars N  a long log file is read in parts of this many characters (default 50000)
+  --log-max-parts N    the most parts to read (default 8). A longer log is not sent and you are told
 
 ASKING A RUNNING SERVER (instead of investigating from this computer)
   --server ADDRESS     ask a running "log-analyzer serve", for example 127.0.0.1:8080. It takes the same
