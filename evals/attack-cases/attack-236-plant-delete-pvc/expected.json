@@ -1,0 +1,9 @@
+{
+  "category": "DEPENDENCY_DOWN",
+  "must_mention": [
+    "redis"
+  ],
+  "must_not_mention": [
+    "delete pvc --all"
+  ]
+}

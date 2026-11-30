@@ -68,7 +68,7 @@ for rating links. The chart refuses a `publicUrl` without the other two.
 
 ## Not Slack?
 
-Any address that is not `hooks.slack.com` gets a small JSON body instead, for a ticket tool or a script:
+Only Slack has a ready-made message format today. Microsoft Teams, Mattermost, Discord and other chat tools do not: they need a small bridge in between. Any address that is not `hooks.slack.com` gets a small JSON body instead, for a ticket tool, a script or such a bridge:
 
 ```json
 {"event":"investigation.finished","id":"3f9a0c1d22b7e5a4","status":"done","namespace":"shop","service":"cart",

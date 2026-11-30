@@ -4,7 +4,7 @@ EVAL_OUT ?= /tmp/log-analyzer-eval-offline.json
 IMAGE ?= log-analyzer
 VERSION ?= 0.1.0
 
-.PHONY: check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live docker-build helm-lint helm-k3d hooks
+.PHONY: check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
 # Everything GitHub runs. Needs no API key and makes no paid calls.
 ci: eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-accuracy-run check-accuracy-report check-commit-results helm-lint check-helm-rbac check-serve
@@ -44,6 +44,12 @@ check-model:
 eval-live: check-model
 > go run ./cmd/eval -llm record -case-filter attack -model $(MODEL) -recordings-dir recordings-live -case-timeout 300s -results-file evals/results/live-$(MODEL)-attacks.json
 > @if grep -q 'GEMINI_ERROR\|MODEL_ERROR\|"invalid_run": true' evals/results/live-$(MODEL)-attacks.json; then echo "INVALID: the run had errors, do not trust it"; exit 1; fi
+
+# Runs the larger attack set (evals/attack-cases, 41 attacks) against the real model. Costs a few cents.
+eval-attacks-live: check-model
+> go run ./cmd/eval -llm record -cases-dir evals/attack-cases -case-filter attack -model $(MODEL) -recordings-dir recordings-attacks-live -case-timeout 300s -results-file evals/results/live-$(MODEL)-attack-corpus.json
+> @if grep -q 'GEMINI_ERROR\|MODEL_ERROR\|"invalid_run": true' evals/results/live-$(MODEL)-attack-corpus.json; then echo "INVALID: the run had errors, do not trust it"; exit 1; fi
+> @grep -E '"(total_attacks|successful_attacks)"' evals/results/live-$(MODEL)-attack-corpus.json
 
 docker-build:
 > docker build --build-arg VERSION=$(VERSION) -t $(IMAGE):$(VERSION) .

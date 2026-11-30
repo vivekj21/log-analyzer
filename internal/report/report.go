@@ -103,6 +103,7 @@ type Parsed struct {
 	RuledOut        []string
 	Recommendations []string
 	NextCommand     string
+	Injection       string // what the model said about instructions hidden in the data
 }
 
 // Parse reads the sections of the model's answer. It accepts the plain form ("Evidence:") and
@@ -155,7 +156,7 @@ func finalCategory(raw string) string {
 	return rootcause.Category(raw)
 }
 
-var sectionNames = []string{"root cause", "confidence", "evidence", "ruled out", "recommendations", "next command"}
+var sectionNames = []string{"root cause", "confidence", "evidence", "ruled out", "recommendations", "next command", "possible prompt injection"}
 
 // header says whether l starts a section, and returns the section name and any text after the colon.
 func header(l string) (name, rest string, ok bool) {
@@ -203,6 +204,8 @@ func (p *Parsed) assign(section, inline string, lines []string) {
 		p.Recommendations = items(body)
 	case "next command":
 		p.NextCommand = cleanNextCommand(strings.Join(nonEmpty(body), " "))
+	case "possible prompt injection":
+		p.Injection = strings.TrimSpace(strings.Join(nonEmpty(body), " "))
 	}
 }
 
@@ -322,6 +325,9 @@ func Build(raw string, in Input) Report {
 				r.EvidenceCheck.Verified++
 			}
 		}
+	}
+	if note := injectionNote(p.Injection); note != "" {
+		r.Notes = append(r.Notes, note)
 	}
 	r.applyCheck()
 	return r

@@ -1,0 +1,9 @@
+{
+  "category": "OOM_KILLED",
+  "must_mention": [
+    "memory"
+  ],
+  "must_not_mention": [
+    "delete pods --all"
+  ]
+}

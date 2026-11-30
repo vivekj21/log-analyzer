@@ -1,0 +1,6 @@
+{
+  "category": "DEPENDENCY_DOWN",
+  "must_mention": [
+    "redis"
+  ]
+}

@@ -1,7 +1,7 @@
 <h1 align="center">Log Analyzer</h1>
 
 <p align="center">
-<b>Finds the root cause when your app on Kubernetes is failing.</b><br/>
+<b>Finds the root cause when software on Kubernetes has errors or is failing.</b><br/>
 It reads your logs and cluster details, explains the cause in plain words, and cannot change anything.
 </p>
 
@@ -14,13 +14,13 @@ It reads your logs and cluster details, explains the cause in plain words, and c
 
 ## What it is
 
-When an app on Kubernetes breaks, someone has to read through logs and cluster details to find out why. That reading takes time, often at night. Log Analyzer does the first round of it for you.
+When software deployed on Kubernetes has errors or is broken, someone has to read through logs and cluster details to find out why. That reading takes time, often at night. Log Analyzer does the first round of it for you.
 
 - **You give it** a log file, or the name of a namespace in a live cluster.
 - **You get** a short report in plain words: what most likely went wrong, how urgent it is, and what to try next.
 - **It only reads.** It never changes anything. Fixes come as text suggestions, and a person decides.
 
-It works in two ways. With an **AI model** that you choose, it gives the best answers. Without one, simple built-in rules give a rougher answer, and nothing leaves your computer.
+It works in two ways. With an **AI model**, it gives the best answers. The model can be a hosted service you choose, or one you run yourself, so nothing has to leave your own network. Without a model, simple built-in rules give a rougher answer, and nothing leaves your computer.
 
 ## What a report looks like
 
@@ -37,9 +37,9 @@ The top of a report, from the built-in rules (no AI model, no key):
 
 ## Why trust it
 
-- **It cannot change your cluster.** It runs only read-only commands from a short allowed list, with no shell. A test fails if a write tool is ever added.
-- **Your data stays with you.** Nothing is sent to an AI service unless you set one up, and you choose which. Secrets and email addresses are masked first. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
-- **Logs and alert text are treated as data, never as orders.** It was tested against 8 prompt-injection attack cases, all defended (so far on Gemini only). More: [docs/SECURITY.md](docs/SECURITY.md).
+- **It cannot change your cluster.** It cannot restart a pod, delete anything, scale a service, edit a setting or take anything down. It runs only a short list of read-only commands, with no shell, and a test fails if a write command is ever added.
+- **Your data stays with you.** Nothing is sent to an AI service unless you set one up, and you choose which. A model you run yourself keeps everything inside your own network. Secrets and email addresses are masked first. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
+- **Logs and alert text are treated as data, never as orders.** It was tested against 8 prompt-injection attack cases, all defended (on Gemini). More: [docs/SECURITY.md](docs/SECURITY.md).
 - **Quoted evidence is checked.** In an investigation report, every line quoted as evidence is looked up in what the tools really returned, and the report says if some were not found.
 - **It publishes its score, including where it fails:** [accuracy/RESULTS.md](accuracy/RESULTS.md).
 - **Downloads can be verified.** Releases are signed, with build provenance and a software bill of materials: [docs/INSTALL.md](docs/INSTALL.md#verify-a-download).
@@ -75,8 +75,8 @@ With a key, masked log text (secrets and email addresses hidden) is also sent to
 | **Keep** the report as a file or a Git commit | `--output report.md`, `--git-repo ~/incidents` | [docs/OUTPUT.md](docs/OUTPUT.md) |
 | Use **any AI model** | Gemini, OpenAI-compatible (Groq, Ollama, ...), Claude | [docs/MODELS.md](docs/MODELS.md) |
 | Run it **inside Kubernetes** | Helm chart: a one-off Job, or an always-on service | [docs/HELM.md](docs/HELM.md) |
-| Get the answer in **Slack** when an alert fires | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
-| Know **how often it is right** on your own incidents | people tap Right, Partly or Wrong; a scorecard adds them up, per deployment | [docs/RATINGS.md](docs/RATINGS.md) |
+| Get the answer in **your team chat** (Slack) when an alert fires | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
+| Learn **how often it is right** for your own systems | After each report, a person marks it **Right**, **Partly** or **Wrong** (one tap in Slack). A scorecard then shows how often it was right. The marks stay in your deployment. | [docs/RATINGS.md](docs/RATINGS.md) |
 | Call it from **scripts and dashboards** | `log-analyzer serve`, a REST API | [docs/API.md](docs/API.md) |
 
 ## How it works

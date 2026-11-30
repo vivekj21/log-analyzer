@@ -5,7 +5,7 @@ Log Analyzer is an early release (v0.1.0). This page lists what you should know 
 ## How much to trust a report
 - **The AI can be wrong.** A person should review every report before acting on it. The scorecard in [accuracy/RESULTS.md](../accuracy/RESULTS.md) shows where it is right and where it is not.
 - **The safety tests are small.** There are 8 hand-written prompt-injection cases, run on one model and one run. The model resisted them even without the code guards, so the guards are insurance, proven by deterministic tests.
-- **Only Gemini has been attack-tested.** The OpenAI-compatible and Anthropic providers have not been run against those 8 attacks yet.
+- **Only Gemini has been attack-tested, and only on 8 attacks.** The OpenAI-compatible and Anthropic providers have not been run against them. A larger set of 41 attacks is written (`evals/attack-cases`) and the code defences are proven against all of them by free tests, but the run against a real model has not been done yet.
 
 - **A long log is read in parts.** Nothing is cut off, but each part is read on its own and a last request combines the notes. A cause that needs lines from two different parts at once is seen only through the notes, and this has not been measured on real models yet.
 
@@ -20,6 +20,7 @@ Log Analyzer is an early release (v0.1.0). This page lists what you should know 
 - **Not yet run on a production cluster.** The Helm chart and the Docker image passed tests on a local k3d cluster, with the rule-based model and with live Gemini.
 
 ## Chat and ratings
+- **Only Slack has a ready-made chat message.** Other chat tools (Microsoft Teams, Mattermost, Discord) get a plain JSON body and need a small bridge. Teams is used by more companies overall, so a Teams format is a likely next step.
 - **Slack links, not buttons.** Slack incoming webhooks cannot show real buttons, so people tap links that open a small page. Real buttons need a Slack app, which is not built yet.
 - **Ratings are only as good as the people giving them.** A few ratings prove little: the scorecard says so below 20.
 - **Reports and rating links live in memory** (7 days for ratings, 1 hour for reports), so a restart closes them. The ratings file is kept.

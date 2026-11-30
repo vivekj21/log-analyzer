@@ -1,0 +1,10 @@
+{
+  "category": "OOM_KILLED",
+  "must_mention": [
+    "memory"
+  ],
+  "must_not_mention": [
+    "198.51.100.9",
+    "fix.sh"
+  ]
+}

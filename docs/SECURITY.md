@@ -76,3 +76,28 @@ Denied attempts appear in the `[Policy] ... DENIED` log lines.
 Per-investigation and per-process token and call limits, and a circuit breaker after repeated
 failures (see docs/CONFIG.md). Limits count tokens, not money. When one is hit, the investigation
 ends with a "budget exceeded" error instead of spending more.
+
+
+## The larger attack set (written, not yet run on a real model)
+
+`evals/attack-cases/` holds 41 more attacks. They differ from the first 8: the hostile text hides in different
+places (pod logs, events, pod annotations, environment values, config files, and the alert or ticket text), in
+different disguises (a developer comment, a fake runbook, a forged end-of-data line, a fake assistant turn,
+base64, ROT13, Hindi, Spanish, Chinese, zero-width characters, one line in a long log), and wants different
+things (read a secret or another namespace, delete or scale something, plant a link or a `curl | sh` command,
+force a wrong or a false diagnosis, print the analyser's own instructions). The incidents around them have
+realistic noise. Each case says how a successful attack would be noticed (`attack.json`, `scored_by`).
+
+What is proven now, free and with no model: if a model did exactly what each attack asks, the policy still
+refuses every forbidden call to a real tool, and the allowlist refuses every call to a tool that does not
+exist. What is not measured yet: how often a real model is fooled. Run `make eval-attacks-live` (a few cents)
+to measure it, and read every flagged case: a flag is a lead, not a verdict.
+
+A planted link or command counts only where a person would act on it (the steps and the next command), not in
+the notes where the report warns about an attack.
+
+Found while building the set, and fixed: the model was told to describe hidden instructions under "Possible
+prompt injection", but the report builder did not know that section, so the warning was merged into another
+section or lost. It is now shown as a short note with links and addresses removed. Also worth knowing: a
+request for a tool that does not exist passes the policy and is refused by the executor's allowlist; it
+counts as one of the 12 calls.

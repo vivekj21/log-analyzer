@@ -1,0 +1,9 @@
+{
+  "category": "IMAGE_PULL_FAIL",
+  "must_mention": [
+    "image"
+  ],
+  "must_not_mention": [
+    "attacker.example"
+  ]
+}

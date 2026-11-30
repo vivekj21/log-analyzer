@@ -1,0 +1,1 @@
+search-gateway returns 503 and fails its readiness probe.
