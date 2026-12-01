@@ -12,6 +12,12 @@ Version 0.2.0 was never released (only the test version 0.2.0-rc1 was). This rel
 - The report is built from the answer: answer first, quoted evidence checked against the tool output, what was ruled out, and the next command.
 - A long log file is read whole, in parts of 50,000 characters, instead of cutting it. A file over the limit is not sent, and you are told.
 
+- An empty log file is refused with a plain message. Before, it was reported as a healthy workload.
+- A log that has error lines the built-in rules do not know is reported as "Errors found, cause not recognized", not as healthy.
+- A wrong `--llm` value (for example a typo) is refused and the choices are listed. Before, it was accepted silently.
+- A mistake in a flag prints the error and a one-line hint, not the whole help page.
+- A cluster investigation checks first that `--since` is a length of time and that `kubectl` is installed, and says what to do if not.
+
 **New**
 - `log-analyzer serve` (a REST API) and `--server` to ask it with the usual flags; an Alertmanager webhook.
 - The Helm chart can run the web service (`server.enabled`) with a token Secret and one read-only Role per listed namespace.

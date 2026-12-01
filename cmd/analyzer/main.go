@@ -106,6 +106,8 @@ func main() {
 		log.Fatalf("No API key found for provider %s. Required for --llm=%s. Use --api-key-file, or set LLM_API_KEY_FILE or LLM_API_KEY (or the provider's own variable: GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY), or use --llm=heuristic or --llm=replay.", *provider, *llmMode)
 	}
 
+	checkClusterMode(*since, *dryRun, *llmMode)
+
 	log.Printf("Target Namespace : %s", *namespace)
 	if *service != "" {
 		log.Printf("Target Service   : %s", *service)
@@ -335,6 +337,9 @@ func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath stri
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		log.Fatalf("Failed to read log file %s: %v", filePath, err)
+	}
+	if strings.TrimSpace(string(content)) == "" {
+		log.Fatalf("The log file %s is empty, so there is nothing to analyze.", filePath)
 	}
 
 	// Mask secrets and email addresses first: the text below goes to the model service (if a key is set) and into the report.

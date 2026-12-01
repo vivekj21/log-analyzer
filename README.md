@@ -89,9 +89,25 @@ With a key, masked log text (secrets and email addresses hidden) is also sent to
 | **Keep** the report as a file or a Git commit | `--output report.md`, `--git-repo ~/incidents` | [docs/OUTPUT.md](docs/OUTPUT.md) |
 | Use **any AI model** | Gemini, OpenAI-compatible (Groq, Ollama, ...), Claude | [docs/MODELS.md](docs/MODELS.md) |
 | Run it **inside Kubernetes** | Helm chart: a one-off Job, or an always-on service | [docs/HELM.md](docs/HELM.md) |
-| Get the answer in **your team chat** (Slack) when an alert fires | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
+| Get the answer in **your team chat** (Slack) when an alert fires (Prometheus Alertmanager works out of the box) | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
 | Learn **how often it is right** for your own systems | After each report, a person marks it **Right**, **Partly** or **Wrong** (one tap in Slack). A scorecard then shows how often it was right. The marks stay in your deployment. | [docs/RATINGS.md](docs/RATINGS.md) |
+| **Hide your own sensitive words** (customer names, order numbers) before anything is sent, shown or saved | `--mask-file mask.txt`, a file with lines like `text: Acme Corp` or `regex: CUST-[0-9]{6}`. In Helm: `--set-file masking.rules=mask.txt` | [docs/DATA-FLOW.md](docs/DATA-FLOW.md) |
+| See **which commands it would run**, without running them | add `--dry-run` to a cluster command | [docs/CLUSTER.md](docs/CLUSTER.md) |
 | Call it from **scripts and dashboards** | `log-analyzer serve`, a REST API | [docs/API.md](docs/API.md) |
+
+## All commands
+
+| Command | What it does |
+|---|---|
+| `log-analyzer --log-file FILE` | Analyze a log file. No cluster needed. |
+| `log-analyzer --namespace NAME --service NAME --symptom "what you see" --since 2h` | Investigate a live cluster (needs `kubectl`). Only `--namespace` is required. |
+| `log-analyzer serve` | Run as a web service: REST API, Alertmanager webhook, chat posts. |
+| `log-analyzer --server ADDRESS --namespace NAME` | Ask a running service from the command line. |
+| `log-analyzer rate ID right\|partly\|wrong` | Say whether a report was right. |
+| `log-analyzer ratings FILE` | Show the scorecard of how often it was right. |
+| `log-analyzer --version`, `--help`, `serve --help` | The version, and every option. |
+
+The options you will use most: `--output FILE` (also save the report), `--git-repo DIR` (also commit it), `--api-key-file FILE` (use an AI model), `--provider`, `--model`, `--base-url` (which model service), `--llm heuristic` (built-in rules only, nothing sent), `--mask-file FILE` (your own masking rules), `--dry-run`, `--since`, `--timeout`. Every option is listed by `--help` and in [docs/CONFIG.md](docs/CONFIG.md).
 
 ## How it works
 

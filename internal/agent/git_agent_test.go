@@ -229,3 +229,19 @@ func TestRealProductionLogs(t *testing.T) {
 		})
 	}
 }
+
+// A log that only looks quiet must not be called healthy: errors the simple rules do not know are reported
+// as errors with an unknown cause. A log with no error lines still counts as healthy.
+func TestUnknownErrorsAreNotCalledHealthy(t *testing.T) {
+	quiet := AnalyzeRawLogs("INFO started\nINFO listening on :8080\nINFO request ok\n")
+	if !strings.Contains(quiet.Title, "Healthy") {
+		t.Errorf("a quiet log: got %q", quiet.Title)
+	}
+	odd := AnalyzeRawLogs("INFO started\nERROR billing: ledger checksum mismatch for batch 77\nERROR billing: giving up\n")
+	if strings.Contains(odd.Title, "Healthy") || !strings.Contains(odd.Title, "Cause Not Recognized") || odd.Severity != "P2" {
+		t.Errorf("a log with unknown errors: got %q %s", odd.Title, odd.Severity)
+	}
+	if !strings.Contains(odd.Summary, "2 lines") {
+		t.Errorf("the summary must count the lines: %q", odd.Summary)
+	}
+}

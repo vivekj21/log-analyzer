@@ -70,7 +70,22 @@ More: README.md and docs/CONFIG.md
 
 // usage prints the grouped help text. It replaces Go's alphabetical flag list.
 func usage() {
-	fmt.Fprint(flag.CommandLine.Output(), helpText)
+	if helpAsked(os.Args[1:]) {
+		fmt.Fprint(flag.CommandLine.Output(), helpText)
+		return
+	}
+	// A mistake in a flag: the error is already printed above. A page of help would push it off the screen.
+	fmt.Fprintln(flag.CommandLine.Output(), "\nRun  log-analyzer --help  to see all options.")
+}
+
+// helpAsked says whether the person asked for the help text, as opposed to making a mistake.
+func helpAsked(args []string) bool {
+	for _, a := range args {
+		if a == "-h" || a == "--help" || a == "-help" {
+			return true
+		}
+	}
+	return false
 }
 
 // noArguments says whether the program was started with nothing to do.

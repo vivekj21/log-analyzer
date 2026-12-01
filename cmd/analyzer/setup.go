@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"strings"
@@ -42,6 +43,12 @@ type resolved struct {
 // resolve fills in the model name, finds the API key and checks the settings. It stops the program
 // with a clear message when something is unusable.
 func (m *modelFlags) resolve() resolved {
+	switch *m.llmMode {
+	case "live", "heuristic", "record", "replay":
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown --llm %q: use live, heuristic, record or replay.\n", *m.llmMode)
+		os.Exit(2)
+	}
 	if *m.modelName == "" {
 		*m.modelName = os.Getenv("LLM_MODEL")
 	}

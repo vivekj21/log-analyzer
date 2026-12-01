@@ -70,7 +70,13 @@ More: docs/API.md
 
 func runServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.Usage = func() { fmt.Fprint(fs.Output(), serveHelp) }
+	fs.Usage = func() {
+		if helpAsked(os.Args[1:]) {
+			fmt.Fprint(fs.Output(), serveHelp)
+			return
+		}
+		fmt.Fprintln(fs.Output(), "\nRun  log-analyzer serve --help  to see all options.")
+	}
 	listen := fs.String("listen", "127.0.0.1:8080", "where to listen")
 	tokenFile := fs.String("token-file", "", "file holding the token clients must send")
 	namespaces := fs.String("namespaces", "", "comma-separated namespaces that may be investigated")

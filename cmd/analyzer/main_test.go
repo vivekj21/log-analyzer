@@ -487,3 +487,49 @@ func TestDryRunExplainsItself(t *testing.T) {
 		}
 	}
 }
+
+// What a person sees when they make a mistake must say what is wrong, in plain words, and never claim
+// that nothing is wrong.
+func TestEmptyLogFileIsRefused(t *testing.T) {
+	e := newEnv(t)
+	if err := os.WriteFile(e.logFile, []byte("  \n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := run(t, e.work, e.home, e.noGit, "--log-file", e.logFile)
+	if r.code != 1 || !strings.Contains(r.stderr, "is empty") || strings.Contains(r.stdout, "Healthy") {
+		t.Fatalf("want exit 1 and \"is empty\", got exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestUnknownLLMModeIsRefused(t *testing.T) {
+	e := newEnv(t)
+	r := run(t, e.work, e.home, e.noGit, "--llm", "heurstic", "--log-file", e.logFile)
+	if r.code != 2 || !strings.Contains(r.stderr, "Unknown --llm") || !strings.Contains(r.stderr, "heuristic") {
+		t.Fatalf("want exit 2 naming the choices, got exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestFlagMistakeShowsShortHintNotAllHelp(t *testing.T) {
+	e := newEnv(t)
+	for _, args := range [][]string{{"--bogus-flag"}, {"--timeout", "abc", "--log-file", e.logFile}} {
+		r := run(t, e.work, e.home, e.noGit, args...)
+		if r.code != 2 || !strings.Contains(r.stderr, "log-analyzer --help") || strings.Contains(r.stderr, "WHAT TO ANALYZE") {
+			t.Errorf("%v: want exit 2 and a short hint, got exit %d\n%s", args, r.code, r.stderr)
+		}
+	}
+	if r := run(t, e.work, e.home, e.noGit, "--help"); r.code != 0 || !strings.Contains(r.stderr+r.stdout, "WHAT TO ANALYZE") {
+		t.Errorf("--help must still print everything (exit %d)", r.code)
+	}
+}
+
+func TestClusterModeChecksBeforeStarting(t *testing.T) {
+	e := newEnv(t)
+	r := run(t, e.work, e.home, e.noGit, "--llm", "heuristic", "--namespace", "shop", "--since", "abc")
+	if r.code != 2 || !strings.Contains(r.stderr, "--since must be a length of time") {
+		t.Errorf("bad --since: got exit %d\n%s", r.code, r.stderr)
+	}
+	r = run(t, e.work, e.home, e.noGit, "--llm", "heuristic", "--namespace", "shop")
+	if r.code != 1 || !strings.Contains(r.stderr, "kubectl was not found") || !strings.Contains(r.stderr, "--log-file") {
+		t.Errorf("no kubectl: got exit %d\n%s", r.code, r.stderr)
+	}
+}

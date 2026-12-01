@@ -360,6 +360,16 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 			"Check network policies and DNS resolution latencies.",
 			"Adjust upstream client timeouts and implement circuit breakers.",
 		}
+	case errorLines(rawLogs) > 0:
+		n := errorLines(rawLogs)
+		issue.Severity = "P2"
+		issue.Title = "Errors Found, Cause Not Recognized"
+		issue.Summary = fmt.Sprintf("%d lines look like errors, but none matches a pattern the built-in rules know.", n)
+		issue.RootCause = "Not determined. The built-in rules are simple and do not know this kind of error, so they cannot name a cause."
+		issue.Recommendations = []string{
+			"Read the error lines first: grep -n -i -E 'error|fatal|panic|exception' your.log",
+			"Run again with an AI model for a deeper look: add --api-key-file key.txt (see docs/MODELS.md).",
+		}
 	default:
 		issue.Severity = "P3"
 		issue.Title = "Healthy Workload: No Critical Incident Detected"
@@ -613,12 +623,27 @@ func freeIncidentPath(dir, base string) (string, error) {
 	return "", fmt.Errorf("too many incident files named %s in %s", base, dir)
 }
 
+// errorLineRe matches lines that look like errors, to tell a log that only looks quiet from one that has
+// errors the simple rules do not know.
+var errorLineRe = regexp.MustCompile(`\b(ERROR|FATAL|PANIC|SEVERE|CRITICAL)\b|Exception|Traceback|panic:`)
+
+// errorLines counts the lines that look like errors.
+func errorLines(s string) int {
+	n := 0
+	for _, l := range strings.Split(s, "\n") {
+		if errorLineRe.MatchString(l) {
+			n++
+		}
+	}
+	return n
+}
+
 func sanitizeSlug(s string) string {
 	reg := regexp.MustCompile(`[^a-zA-Z0-9]+`)
 	slug := strings.ToLower(reg.ReplaceAllString(s, "-"))
 	slug = strings.Trim(slug, "-")
 	if len(slug) > 30 {
-		slug = slug[:30]
+		slug = strings.Trim(slug[:30], "-")
 	}
 	if slug == "" {
 		slug = "issue"
