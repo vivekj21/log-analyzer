@@ -60,7 +60,7 @@ OTHER
   --version            print the version and exit
 
 TESTING AND LIMITS
-  --dry-run            print the kubectl commands instead of running them
+  --dry-run            print the kubectl commands instead of running them (nothing is read, so the report has no real data)
   --timeout DURATION   stop after this long (default 10m)
   --recordings-dir D   where record and replay keep model answers (default recordings)
   --case-id ID         name for a recording

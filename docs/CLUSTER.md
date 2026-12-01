@@ -11,4 +11,4 @@ log-analyzer --api-key-file=/path/to/key --namespace=production --service=paymen
   --symptom="HTTP 504 and pods crashing" --since=2h
 ```
 
-Add `--dry-run` to print the `kubectl` commands instead of running them. Everything in [OUTPUT.md](OUTPUT.md) (`--output`, `--git-repo`) works here too.
+Add `--dry-run` at the end of the same command to print the `kubectl` commands instead of running them. The report then has no real data, and says so. Everything in [OUTPUT.md](OUTPUT.md) (`--output`, `--git-repo`) works here too.

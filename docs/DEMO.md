@@ -92,14 +92,25 @@ The application prints one error line and stops. Kubernetes keeps restarting it.
 
 ## 3. Ask Log Analyzer
 
+**Step 3.1 (optional). Look first, touch nothing.** A dry run prints the `kubectl` commands the program would run, and runs none of them:
+
+```bash
+./log-analyzer --llm heuristic --namespace la-demo --service config-demo \
+  --symptom "pod in CrashLoopBackOff right after deploy" --dry-run
+```
+
+You should see lines that start with `[Executor]`, such as `Tool=list_pods Command=kubectl [get pods ...]`. All of them only read. Then a message that starts with `DRY RUN`, and a report that says `CANNOT_DETERMINE`. That is correct: nothing was read, so there is nothing to find.
+
+**Step 3.2. The real run.** The same command, without `--dry-run`:
+
 ```bash
 ./log-analyzer --llm heuristic --namespace la-demo --service config-demo \
   --symptom "pod in CrashLoopBackOff right after deploy"
 ```
 
-Add `--dry-run` first if you want to see the `kubectl` commands it would run. They are all read-only.
-
 You should get a report whose answer is a bad configuration (`CRASHLOOP_BAD_CONFIG`). Under "Evidence" it quotes the line the application printed, and the evidence check marks that line as found in the pod logs. If the application had printed nothing, the report would say it cannot tell. That is on purpose.
+
+If the report says `CANNOT_DETERMINE` here, wait 30 seconds and run step 3.2 again, then check step 2: `kubectl get pods -n la-demo` must show `CrashLoopBackOff` or `Error`.
 
 ## 4. Clean up
 

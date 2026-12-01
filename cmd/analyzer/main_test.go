@@ -471,3 +471,19 @@ func TestNothingRunsTheSingleMainFile(t *testing.T) {
 		t.Fatalf("these files use %q; use ./cmd/analyzer instead: %v", bad, offenders)
 	}
 }
+
+// A dry run reads nothing from the cluster, so its report can only say "cannot tell". The program must
+// say that plainly, or a dry run looks like a failure.
+func TestDryRunExplainsItself(t *testing.T) {
+	e := newEnv(t)
+	r := run(t, e.work, e.home, e.noGit, "--llm", "heuristic", "--namespace", "la-demo", "--service", "config-demo",
+		"--symptom", "pod in CrashLoopBackOff right after deploy", "--dry-run")
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	for _, want := range []string{"DRY RUN: no command was run", "[Executor]", "without --dry-run"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("a dry run must say %q:\n%s", want, r.stderr)
+		}
+	}
+}

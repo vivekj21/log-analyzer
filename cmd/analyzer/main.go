@@ -195,6 +195,9 @@ func main() {
 		log.Println("\n[System] Interrupted by user. Exiting...")
 		os.Exit(130)
 	case report := <-reportChan:
+		if *dryRun {
+			fmt.Fprint(os.Stderr, dryRunNote)
+		}
 		fmt.Println(report) // the report is always shown first
 		if strings.HasPrefix(report, "Investigation Failed") {
 			os.Exit(1)
