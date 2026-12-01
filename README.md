@@ -129,7 +129,7 @@ Log Analyzer is an early release. A few habits keep you safe:
 
 - **Review every report before acting.** The AI can be wrong. It suggests fixes and never applies them.
 - **Run it with a read-only Kubernetes account.** The Helm chart sets this up for you.
-- **Choose the mode for your data.** Masking covers secrets and email addresses, not everything. If your logs hold personal data, use the built-in rules (`--llm heuristic`) or a model server you run yourself. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
+- **Choose the mode for your data.** Masking covers secrets and email addresses, not everything (you can add your own rules with `--mask-file`). If your logs hold personal data, use the built-in rules (`--llm heuristic`) or a model server you run yourself. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
 
 **Where it is young.** It has been tested on local k3d clusters, not yet on a production cluster, and the prompt-injection tests have so far run on Gemini only. The built-in rules are a simple helper; for real answers use an AI model. Audit trail, approvals and access control are on the [roadmap](docs/ROADMAP.md). **Early testers are welcome:** try it on a test cluster and open an issue with what you find. The full list is in [docs/LIMITS.md](docs/LIMITS.md). **If a report is wrong, tell us:** choose "Wrong or unhelpful diagnosis" when you [open an issue](https://github.com/vivekj21/log-analyzer/issues/new/choose). Support and release rules: [docs/SUPPORT.md](docs/SUPPORT.md).
 

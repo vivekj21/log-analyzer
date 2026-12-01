@@ -46,6 +46,8 @@ AI MODEL (optional: without a key, built-in rules run and nothing leaves your co
   --allow-http         allow plain http to a model server on another machine (not encrypted)
   --gemini-key-file F  same as --api-key-file; kept for existing setups
   --llm MODE           live (default), heuristic (rules only, nothing sent), record, replay
+  --mask-file FILE     extra masking rules, one per line: "text: Acme Corp" or "regex: CUST-[0-9]{6}".
+                       They only add masking; the built-in masking always runs (env LOG_ANALYZER_MASK_FILE)
   --log-chunk-chars N  a long log file is read in parts of this many characters (default 50000)
   --log-max-parts N    the most parts to read (default 8). A longer log is not sent and you are told
 

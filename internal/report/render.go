@@ -9,6 +9,9 @@ import (
 
 // categoryToken is the machine-readable line other tools read (the eval, Git). Free text must
 // never contain it, or a log line quoted as evidence could be read as the answer.
+// FeedbackLine is printed at the end of every report. It is written by the program, never by the model.
+const FeedbackLine = "Wrong or unhelpful? Please tell us: https://github.com/vivekj21/log-analyzer/issues/new/choose"
+
 var categoryToken = regexp.MustCompile(`(?i)ROOT_CAUSE_CATEGORY`)
 
 func safe(s string) string { return categoryToken.ReplaceAllString(s, "ROOT CAUSE CATEGORY") }
@@ -103,6 +106,7 @@ func (r Report) Markdown() string {
 	if r.Symptom != "" {
 		fmt.Fprintf(&b, "Symptom: %s\n", safe(r.Symptom))
 	}
+	b.WriteString(FeedbackLine + "\n")
 	fmt.Fprintf(&b, "\nROOT_CAUSE_CATEGORY: %s\n", r.Category)
 	return b.String()
 }

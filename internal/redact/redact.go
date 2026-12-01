@@ -102,6 +102,10 @@ func Redact(s string) string {
 	// 7. Email addresses.
 	out = emailRe.ReplaceAllString(out, placeholder)
 
+	// 8. Extra rules from the person running the program (--mask-file). They only add masking and
+	//    run last, so the built-in patterns always see the original text.
+	out = extra.Load().apply(out)
+
 	return out
 }
 

@@ -16,6 +16,8 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 - Finished alert investigations can be posted to Slack or a webhook; people can rate reports; `log-analyzer ratings FILE` prints a scorecard.
 - 41 more prompt-injection attack cases, with checks for planted links, commands and prompt leaks.
 - New accuracy cases for applications that fail silently.
+- `--mask-file`: your own masking rules (`text:` or `regex:` lines) for customer names, order numbers and so on. They only add masking, can only write `[REDACTED]`, and a bad file stops the run.
+- Every report ends with a line that says where to report a wrong diagnosis.
 - Docs: a demo on a throwaway cluster, a checklist before team use, what each model service receives, and a support and release page. A "Wrong or unhelpful diagnosis" issue form.
 
 **Security**

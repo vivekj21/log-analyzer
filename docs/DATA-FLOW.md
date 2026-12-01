@@ -34,8 +34,31 @@ The service sees the model name and the request. Each service has its own rules 
 Before tool output or a log file is sent, stored or committed, these are replaced with `[REDACTED]`:
 passwords, tokens, API keys and similar `name=value` pairs (also in JSON, and as environment `name:`/`value:` pairs in YAML), passwords inside URLs (`scheme://user:password@host`), `Authorization` headers, AWS keys, GitHub, Google API, Stripe, Slack and `sk-` keys, JSON Web Tokens, private-key blocks, Kubernetes Secret values, and **email addresses**.
 
+## Your own masking rules
+The built-in masking does not know your customer names, order numbers or phone formats. You can add rules for them. Give a file with `--mask-file` (for `serve` too; the environment variable `LOG_ANALYZER_MASK_FILE` does the same):
+
+```
+# one rule per line; empty lines and lines starting with # are skipped
+text: Acme Payments Ltd
+regex: \bCUST-[0-9]{6}\b
+```
+
+- `text:` finds the words anywhere, in upper or lower case. It is not a pattern, so dots and plus signs mean themselves. It needs at least 3 characters.
+- `regex:` is a [Go regular expression](https://pkg.go.dev/regexp/syntax).
+- Whatever a rule finds becomes `[REDACTED]`, before the text is sent, shown or saved.
+
+A rule file cannot do anything nasty, by design:
+- **It can only add masking.** The built-in masking always runs, first, and cannot be turned off.
+- **It can only write `[REDACTED]`.** There is no replacement text, so a rule cannot add words to a log or copy a part of it.
+- **It cannot freeze the program.** Go regular expressions never backtrack. The file is at most 64 KB, with at most 50 rules of at most 200 bytes.
+- **A rule that matches nothing at all is refused** (for example `regex: a*`), and if rules make the text much longer, the whole text is hidden instead (it fails towards hiding more).
+- **A bad file stops the program** with the line number and the problem. It never runs without the masking you asked for, and the message never repeats your rule, because the rule can itself be sensitive.
+- **Only the person who starts the program sets rules.** Nothing sent to the REST API can add, change or remove a rule.
+
+Only the number of rules is printed at start. You still need to check the result: a rule you forgot to write masks nothing.
+
 ## What is NOT masked
-Masking is pattern-based, so it is a safety net, not a guarantee.
+Masking is pattern-based, so it is a safety net, not a guarantee. You can add your own patterns (see "Your own masking rules").
 - Anything you type in `--symptom` (do not put secrets there).
 - Names, phone numbers, IP addresses, customer or order IDs, a secret written inside a sentence (for example "the password is ..."), and any secret in a format the patterns do not know.
 - Free text in your logs that does not look like a secret or an email.

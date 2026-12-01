@@ -46,6 +46,7 @@ func main() {
 		showVersion  = flag.Bool("version", false, "Print the version and exit")
 		server       = flag.String("server", os.Getenv("LOG_ANALYZER_SERVER"), "Ask a running `log-analyzer serve` instead of investigating here, for example 127.0.0.1:8080 (env LOG_ANALYZER_SERVER)")
 		tokenFile    = flag.String("token-file", "", "File holding the token for --server (env LOG_ANALYZER_TOKEN_FILE or LOG_ANALYZER_TOKEN do the same)")
+		maskFile     = flag.String("mask-file", os.Getenv("LOG_ANALYZER_MASK_FILE"), "File with extra masking rules (lines \"text: ...\" or \"regex: ...\"). Only adds masking")
 		logChunk     = flag.Int("log-chunk-chars", agent.DefaultLogChunkChars, "With a model: a long log file is read in parts of this many characters")
 		logMaxParts  = flag.Int("log-max-parts", agent.DefaultLogMaxParts, "With a model: the most parts to read. A longer log is not sent at all, and you are told")
 		createBranch = flag.Bool("branch", false, "Create a separate git branch for the incident (default false: commit to current branch)")
@@ -68,6 +69,7 @@ func main() {
 			namespace: *namespace, service: *service, symptom: *symptom, since: *since, timeout: *timeout, set: flagsSet()}))
 	}
 	gitOn := gitRequested(flagsSet(), *enableGit, *gitRepo)
+	loadMaskFile(*maskFile)
 
 	rs := mf.resolve()
 	apiKey, cfg := rs.APIKey, rs.Cfg

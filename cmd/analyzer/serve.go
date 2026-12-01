@@ -49,6 +49,8 @@ OPTIONS
   --result-ttl DUR     how long a finished report can be fetched (default 1h)
 
 CHAT (ChatOps) AND RATINGS, all optional
+  --mask-file FILE     extra masking rules, one per line ("text: Acme Corp" or "regex: CUST-[0-9]{6}"); they only
+                       add masking, the built-in masking always runs (env LOG_ANALYZER_MASK_FILE)
   --notify-url-file F  post every finished alert investigation to this chat address: a Slack incoming
                        webhook, or any https address that accepts JSON. The address is a secret, so
                        it is read from a file. Alerts from Alertmanager always post; a request posts
@@ -77,6 +79,7 @@ func runServe(args []string) {
 	resultTTL := fs.Duration("result-ttl", time.Hour, "how long a finished report can be fetched")
 	notifyFile := fs.String("notify-url-file", "", "file holding the chat address to post finished alert investigations to")
 	ratingsFile := fs.String("ratings-file", "", "file that keeps the ratings people give to reports")
+	maskFile := fs.String("mask-file", os.Getenv("LOG_ANALYZER_MASK_FILE"), "file with extra masking rules")
 	publicURL := fs.String("public-url", "", "the https address people reach this server at, for rating links in chat messages")
 	mf := registerModelFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -88,6 +91,7 @@ func runServe(args []string) {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 
+	loadMaskFile(*maskFile)
 	token := loadToken(*tokenFile)
 	loopback := serve.IsLoopbackAddr(*listen)
 	if !loopback && token == "" {

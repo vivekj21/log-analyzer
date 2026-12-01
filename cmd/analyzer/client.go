@@ -18,7 +18,7 @@ import (
 
 // Options that make no sense when a running server does the work.
 var notWithServer = []string{
-	"log-file", "log-chunk-chars", "log-max-parts", "provider", "base-url", "allow-http", "api-key-file", "gemini-key-file", "model",
+	"log-file", "mask-file", "log-chunk-chars", "log-max-parts", "provider", "base-url", "allow-http", "api-key-file", "gemini-key-file", "model",
 	"llm", "recordings-dir", "dry-run", "case-id", "git", "git-repo", "branch",
 }
 

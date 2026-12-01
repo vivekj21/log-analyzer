@@ -6,6 +6,7 @@
 | `--model` | flag / `LLM_MODEL` | Gemini only: built-in | Model name. Required for `openai` and `anthropic`. |
 | `--base-url` | flag / `LLM_BASE_URL` | the service's own | Server address for `openai`/`anthropic`. Must be https, or localhost. |
 | `--allow-http` | flag / `LLM_ALLOW_HTTP=true` | off | Allows plain http to another machine (for example a model server inside your cluster). Key and logs are then not encrypted in transit. |
+| `--mask-file` | flag (also `serve`) / `LOG_ANALYZER_MASK_FILE` | none | A file of extra masking rules, one per line: `text: Acme Corp` or `regex: CUST-[0-9]{6}`. See "Your own masking rules" in [DATA-FLOW.md](DATA-FLOW.md). The Helm chart does not take this setting yet. Not allowed together with `--server`: the server uses its own file. |
 | `--log-chunk-chars` | flag | `50000` | Log-file mode with a model: a long log is read in parts of this many characters (at least 1000). Parts end at a line end. |
 | `--log-max-parts` | flag | `8` | The most parts to read. A longer log is not sent at all and you are told; raise this to read it. Each part is one request, plus one to combine the notes. |
 | `--api-key-file` | flag | none | Read the API key from this file. Best choice: see "Where the key comes from". |

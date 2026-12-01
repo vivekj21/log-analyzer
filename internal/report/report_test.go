@@ -292,3 +292,18 @@ func TestSupportRuleLeavesOtherAnswersAlone(t *testing.T) {
 		t.Fatalf("%s %v", r.EvidenceCheck.Result, r.Notes)
 	}
 }
+
+// Every report ends with the line that tells people where to report a wrong diagnosis, written by the
+// program (not the model), and the machine-readable category line stays last.
+func TestEveryReportEndsWithFeedbackLine(t *testing.T) {
+	for _, raw := range []string{good, "no structure at all\n\nROOT_CAUSE_CATEGORY: CANNOT_DETERMINE\n"} {
+		md := Build(raw, in()).Markdown()
+		i := strings.Index(md, FeedbackLine)
+		if i < 0 {
+			t.Fatalf("no feedback line in:\n%s", md)
+		}
+		if !strings.HasSuffix(strings.TrimSpace(md), "ROOT_CAUSE_CATEGORY: "+Build(raw, in()).Category) {
+			t.Fatalf("the category line must stay last:\n%s", md)
+		}
+	}
+}
