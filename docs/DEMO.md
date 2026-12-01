@@ -4,20 +4,49 @@ Back to the [README](../README.md).
 
 This demo builds a small test cluster on your computer, breaks one application on purpose, and lets Log Analyzer find the cause. It uses the built-in rules, so **nothing leaves your computer and no API key is needed**. When you finish, one command deletes the cluster.
 
-You need Docker, [k3d](https://k3d.io), `kubectl`, `git` and Go (the version named in `go.mod`; see [INSTALL.md](INSTALL.md)). It takes about five minutes.
+You need Docker, [k3d](https://k3d.io), `kubectl`, `curl` and `tar`. No programming tools. It takes about five minutes.
 
-## 0. Get the program
+## 0. Get the program (one download, nothing to install)
 
-The demo uses the newest code, so build the program from source. This makes one file, `bin/log-analyzer`:
+Do these steps in order. Each box is one thing to paste into a terminal. On Windows, open WSL (Ubuntu) and do the same.
+
+**Step 0.1. Make an empty folder and go into it.**
 
 ```bash
-git clone https://github.com/vivekj21/log-analyzer
-cd log-analyzer
-go build -o bin/log-analyzer ./cmd/analyzer
-./bin/log-analyzer --version        # prints the version
+mkdir -p ~/log-analyzer-demo && cd ~/log-analyzer-demo
 ```
 
-Stay in this folder for the rest of the demo. (After version 0.2.0 is released you can also download the program from the [Releases page](https://github.com/vivekj21/log-analyzer/releases); then write `log-analyzer` where this page says `./bin/log-analyzer`.)
+**Step 0.2. Say which computer you have.** Paste only ONE of these four lines.
+
+```bash
+OS_ARCH=linux_amd64      # Linux or Windows WSL, Intel or AMD chip (most computers)
+OS_ARCH=linux_arm64      # Linux, ARM chip
+OS_ARCH=darwin_arm64     # Mac with an Apple chip (M1 or newer)
+OS_ARCH=darwin_amd64     # Mac with an Intel chip
+```
+
+**Step 0.3. Download the newest version.** This finds the file on the [Releases page](https://github.com/vivekj21/log-analyzer/releases) and downloads it. You can also download it by hand from that page; the file name is `log-analyzer_<version>_<your computer>.tar.gz`.
+
+```bash
+curl -s https://api.github.com/repos/vivekj21/log-analyzer/releases/latest | grep browser_download_url | grep "_${OS_ARCH}.tar.gz\"" | cut -d '"' -f 4 | xargs curl -L -O
+ls
+```
+
+You should see one file, `log-analyzer_<version>_<your computer>.tar.gz`. If `ls` shows nothing, the download failed: open the Releases page in your browser and download the file by hand into this folder.
+
+**Step 0.4. Unpack it and check that it runs.**
+
+```bash
+tar xzf log-analyzer_*.tar.gz
+./log-analyzer --version
+```
+
+You should see a line that starts with `log-analyzer v` and a version number. Now there is a program called `log-analyzer` in this folder.
+A Mac may say the program cannot be verified. Run this once and try again: `xattr -d com.apple.quarantine ./log-analyzer`
+
+**Stay in this folder for the rest of the demo.** Every command below starts with `./log-analyzer`, which means "the program in this folder".
+
+(You want the newest code instead of the release? Build it from source: [INSTALL.md](INSTALL.md), Option B.)
 
 ## 1. Make a cluster that you can throw away
 
@@ -64,7 +93,7 @@ The application prints one error line and stops. Kubernetes keeps restarting it.
 ## 3. Ask Log Analyzer
 
 ```bash
-./bin/log-analyzer --llm heuristic --namespace la-demo --service config-demo \
+./log-analyzer --llm heuristic --namespace la-demo --service config-demo \
   --symptom "pod in CrashLoopBackOff right after deploy"
 ```
 
