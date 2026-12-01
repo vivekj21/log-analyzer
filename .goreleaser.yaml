@@ -53,8 +53,18 @@ signs:
 sboms:
   - artifacts: archive
 
+# The release page must not list every commit message (they are long and written for developers).
+# What changed is written for people in CHANGELOG.md, and the page links to it.
+changelog:
+  disable: true
+
 release:
   prerelease: auto # tags like v0.1.0-rc1 are published as pre-releases
+  header: |
+    ## What is new
+    Read what changed in this version in the [CHANGELOG](https://github.com/{{ .Env.GITHUB_REPOSITORY }}/blob/{{ .Tag }}/CHANGELOG.md).
+    New here? Start with the [README](https://github.com/{{ .Env.GITHUB_REPOSITORY }}/blob/{{ .Tag }}/README.md): one download and two minutes.
+    Support and release rules: [SUPPORT](https://github.com/{{ .Env.GITHUB_REPOSITORY }}/blob/{{ .Tag }}/docs/SUPPORT.md).
   footer: |
     ## Check your download
     Every file is listed in `checksums.txt`, which is signed and has a build-provenance attestation.

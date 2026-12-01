@@ -10,7 +10,7 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **A long log is read in parts.** Nothing is cut off, but each part is read on its own and a last request combines the notes. A cause that needs lines from two different parts at once is seen only through the notes, and this has not been measured on real models yet.
 
 ## Your data
-- **Masking is pattern-based.** It covers secrets and email addresses. Unknown secret formats and other personal data can slip through. See [DATA-FLOW.md](DATA-FLOW.md).
+- **Masking is pattern-based.** It covers secrets and email addresses. Unknown secret formats and other personal data can slip through. You can add your own rules for them (`--mask-file`); see [DATA-FLOW.md](DATA-FLOW.md).
 - **In live mode, logs are sent to the model service you chose** and leave your environment, unless it runs on your own machine. Free tiers of some services may be read or used for training. Read [DATA-FLOW.md](DATA-FLOW.md) before using real data.
 - **Reports are stored outside the repository** and are not backed up unless you push that folder.
 
