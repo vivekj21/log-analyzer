@@ -2,7 +2,9 @@
 
 What changed in each release. Newest first. How versions work: [docs/SUPPORT.md](docs/SUPPORT.md).
 
-## 0.2.0
+## 0.3.0
+
+Version 0.2.0 was never released (only the test version 0.2.0-rc1 was). This release holds everything since 0.1.0.
 
 **Changes that can affect you**
 - A "bad configuration" diagnosis (`CRASHLOOP_BAD_CONFIG`) must now quote at least one line that really came from the application's own logs. If it cannot, the report says it cannot tell and keeps the model's guess visible in the notes. You may see "cannot tell" where an earlier version gave a confident answer. That is on purpose: a guess is not a finding.
@@ -18,6 +20,8 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 - New accuracy cases for applications that fail silently.
 - `--mask-file`: your own masking rules (`text:` or `regex:` lines) for customer names, order numbers and so on. They only add masking, can only write `[REDACTED]`, and a bad file stops the run.
 - Every report ends with a line that says where to report a wrong diagnosis.
+- The Helm chart takes masking rules: `--set-file masking.rules=mask.txt` (kept in a Secret, mounted read-only), for the Job and the web service.
+- A `--dry-run` says plainly that nothing was read from the cluster and that "cannot tell" is expected.
 - Docs: a demo on a throwaway cluster, a checklist before team use, what each model service receives, and a support and release page. A "Wrong or unhelpful diagnosis" issue form.
 
 **Security**
@@ -26,7 +30,7 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 
 **Fixes**
 - A tool name written in backticks is no longer counted as a quoted evidence line.
-- The README now starts with a two-minute first try.
+- The README starts with a two-minute first try with exact, copy-paste steps, and the demo on a throwaway cluster starts with a one-file download.
 
 ## 0.1.0
 

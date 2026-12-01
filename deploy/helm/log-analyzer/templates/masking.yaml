@@ -1,0 +1,15 @@
+{{- if and .Values.masking.rules .Values.masking.existingSecret }}
+{{- fail "set masking.rules or masking.existingSecret, not both" }}
+{{- end }}
+{{- if and .Values.masking.rules (not .Values.masking.existingSecret) }}
+# Your extra masking rules. A rule can be sensitive (a customer name), so they are kept in a Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "log-analyzer.maskSecret" . }}
+  labels:
+    app.kubernetes.io/name: log-analyzer
+type: Opaque
+stringData:
+  rules: {{ .Values.masking.rules | quote }}
+{{- end }}

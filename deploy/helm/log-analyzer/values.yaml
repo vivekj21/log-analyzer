@@ -1,6 +1,6 @@
 image:
   repository: log-analyzer
-  tag: "0.2.0"
+  tag: "0.3.0"
   pullPolicy: IfNotPresent
 gemini:
   model: ""             # empty = built-in default
@@ -62,3 +62,7 @@ storage:
   persistence: false       # false = reports are lost when the pod is deleted
   size: 1Gi
   existingClaim: ""
+
+masking:              # extra masking rules for text the program sends, shows or saves (docs/DATA-FLOW.md, "Your own masking rules")
+  rules: ""           # the rules, one per line: "text: Acme Corp" or "regex: CUST-[0-9]{6}". Easiest: --set-file masking.rules=mask.txt
+  existingSecret: ""  # or the name of a Secret you made, with the key "rules" (use this, not both)

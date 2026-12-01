@@ -50,6 +50,9 @@ spec:
             {{- if .Values.investigation.dryRun }}
             - "--dry-run"
             {{- end }}
+            {{- if include "log-analyzer.maskOn" . }}
+            - "--mask-file=/var/run/secrets/la-masking/rules"
+            {{- end }}
           env:
             - name: HOME
               value: /tmp
@@ -66,12 +69,18 @@ spec:
               mountPath: /tmp
             - name: data
               mountPath: /data
+            {{- if include "log-analyzer.maskOn" . }}
+            {{- include "log-analyzer.maskMount" . | trim | nindent 12 }}
+            {{- end }}
             {{- if eq .Values.llm.mode "live" }}
             {{- include "log-analyzer.keyMount" . | trim | nindent 12 }}
             {{- end }}
       volumes:
         {{- if eq .Values.llm.mode "live" }}
         {{- include "log-analyzer.keyVolume" . | trim | nindent 8 }}
+        {{- end }}
+        {{- if include "log-analyzer.maskOn" . }}
+        {{- include "log-analyzer.maskVolume" . | trim | nindent 8 }}
         {{- end }}
         - name: tmp
           emptyDir: {}

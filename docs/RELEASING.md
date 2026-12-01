@@ -75,7 +75,7 @@ Do all three. Replace the tag name if you used another.
    Change visibility, Public. Also connect the package to the repository so it shows on the repository page.
 5. Do the checks from the rehearsal once more on the real files.
 
-Use the next number for every release: `v0.1.1` for fixes, `v0.2.0` for new features. Never reuse or move a
+Use the next number for every release: `v0.1.1` for fixes, `v0.3.0` for new features. Never reuse or move a
 published tag. If a real release is wrong, publish the next version.
 
 ## Keep it healthy

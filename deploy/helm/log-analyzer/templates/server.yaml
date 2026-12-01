@@ -75,6 +75,9 @@ spec:
             - {{ printf "--queue=%v" .Values.server.queue | quote }}
             - {{ printf "--timeout=%s" .Values.server.timeout | quote }}
             - {{ printf "--llm=%s" .Values.llm.mode | quote }}
+            {{- if include "log-analyzer.maskOn" . }}
+            - "--mask-file=/var/run/secrets/la-masking/rules"
+            {{- end }}
             {{- if .Values.server.namespaces }}
             - {{ printf "--namespaces=%s" (join "," .Values.server.namespaces) | quote }}
             {{- end }}
@@ -114,6 +117,9 @@ spec:
             - name: token
               mountPath: /var/run/secrets/la-token
               readOnly: true
+            {{- if include "log-analyzer.maskOn" . }}
+            {{- include "log-analyzer.maskMount" . | trim | nindent 12 }}
+            {{- end }}
             {{- if .Values.server.notifySecret }}
             - name: notify
               mountPath: /var/run/secrets/la-notify
@@ -136,6 +142,9 @@ spec:
             items:
               - key: token
                 path: token
+        {{- if include "log-analyzer.maskOn" . }}
+        {{- include "log-analyzer.maskVolume" . | trim | nindent 8 }}
+        {{- end }}
         {{- if .Values.server.notifySecret }}
         - name: notify
           secret:

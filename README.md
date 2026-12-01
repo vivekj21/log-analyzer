@@ -49,23 +49,37 @@ The top of a report, from the built-in rules (no AI model, no key):
 
 Want to see it on your own log? You need one file and a log.
 
-**1. Download one file** for your computer from the [Releases page](https://github.com/vivekj21/log-analyzer/releases) and unpack it. You get one program, `log-analyzer`. Nothing else needs installing. (Which file? Windows, Mac or Linux: see [docs/INSTALL.md](docs/INSTALL.md).)
-
-**2. Give it a log file.** Any plain-text log works. A small sample is [01-jvm-heap-oom-crash.log](https://github.com/vivekj21/log-analyzer/blob/main/testdata/logs/01-jvm-heap-oom-crash.log).
+**1. Get the program.** Open a terminal (on Windows, open WSL) and paste these lines one block at a time. They make an empty folder, download the newest release for your computer, and unpack it.
 
 ```bash
-log-analyzer --log-file app.log
+mkdir -p ~/log-analyzer-try && cd ~/log-analyzer-try
+OS_ARCH=linux_amd64      # Mac with an Apple chip: darwin_arm64. Mac with an Intel chip: darwin_amd64. Linux ARM: linux_arm64
+curl -s https://api.github.com/repos/vivekj21/log-analyzer/releases/latest | grep browser_download_url | grep "_${OS_ARCH}.tar.gz\"" | cut -d '"' -f 4 | xargs curl -L -O
+tar xzf log-analyzer_*.tar.gz
+./log-analyzer --version
 ```
 
-You get a report on the screen. Nothing is saved and nothing is sent anywhere: simple built-in rules do the work.
+The last line prints a version that starts with `log-analyzer v`. That is the whole install: one program, nothing else. If `ls` shows no `.tar.gz` file, the download failed; download the file by hand from the [Releases page](https://github.com/vivekj21/log-analyzer/releases) into this folder (which file: [docs/INSTALL.md](docs/INSTALL.md)). Stay in this folder for the next steps.
 
-**3. Add an AI model for a better answer.** Save your API key in a file, then:
+**2. Give it a log file.** This downloads a small sample log and reads it:
 
 ```bash
-log-analyzer --log-file app.log --api-key-file key.txt
+curl -L -o app.log https://raw.githubusercontent.com/vivekj21/log-analyzer/main/testdata/logs/01-jvm-heap-oom-crash.log
+./log-analyzer --log-file app.log
+```
+
+You get a report on the screen that starts with `## Autonomous Log Analysis` and says `Container Termination via OOM (Out Of Memory)`. Nothing is saved and nothing is sent anywhere: simple built-in rules do the work. Use your own log by changing `app.log` to its path.
+
+**3. Add an AI model for a better answer.** Create a file named `key.txt` that holds only your API key, then run:
+
+```bash
+chmod 600 key.txt
+./log-analyzer --log-file app.log --api-key-file key.txt
 ```
 
 With a key, masked log text (secrets and email addresses hidden) is also sent to the AI service you choose. Gemini is the default; Groq, OpenAI, Claude and others work too: [docs/MODELS.md](docs/MODELS.md). A long log is not cut off: it is read in parts and the notes are combined ([docs/DATA-FLOW.md](docs/DATA-FLOW.md)).
+
+*Tip:* to write `log-analyzer` instead of `./log-analyzer` from any folder, run `sudo mv log-analyzer /usr/local/bin/` once. The rest of this page writes `log-analyzer`.
 
 ## It can also
 

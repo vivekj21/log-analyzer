@@ -39,3 +39,20 @@ make helm-k3d    # builds the image, installs the Helm chart, checks the result
 ```
 
 Both create their own cluster and delete it afterwards. To run the chart with real Gemini instead (uses a little of your free quota): `GEMINI_API_KEY=... make helm-k3d-live`.
+
+## Your own masking rules
+
+The built-in masking does not know your customer names or order numbers. Add rules for them in a text file, one per line (the format is in [DATA-FLOW.md](DATA-FLOW.md), "Your own masking rules"):
+
+```
+text: Acme Payments Ltd
+regex: \bCUST-[0-9]{6}\b
+```
+
+Give the file to the chart:
+
+```bash
+helm upgrade --install la deploy/helm/log-analyzer --set-file masking.rules=mask.txt   # plus your other settings
+```
+
+The rules are kept in a Secret (a rule can be a customer name), mounted read-only, and passed to the program with `--mask-file`, for the one-off Job and for the web service. Or make the Secret yourself with the key `rules` and set `masking.existingSecret=<name>`. Use one of the two, not both. A bad rule file stops the pod with a message that names the line and never repeats the rule: read it with `kubectl logs`.

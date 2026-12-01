@@ -20,7 +20,7 @@ structured reports whose quoted evidence is checked against the tool output, and
 
 ## Next: learn from real use
 7. Done: a way to report a wrong diagnosis (issue form), a demo on a throwaway cluster (docs/DEMO.md), a checklist before team use (docs/PRODUCTION.md), and a support and release policy (docs/SUPPORT.md).
-8. Done: masking rules you can add yourself (`--mask-file`). Still open, and decided by what testers report: the same setting in the Helm chart, prompt-injection tests on every provider, and more evidence types (metrics, NetworkPolicies, quotas). Evidence types are added only where real users need them.
+8. Done: masking rules you can add yourself (`--mask-file`, and `masking.rules` in the Helm chart). Still open, and decided by what testers report: prompt-injection tests on every provider, and more evidence types (metrics, NetworkPolicies, quotas). Evidence types are added only where real users need them.
 
 ## Later: after the core is solid
 Investigation record (an append-only, redacted audit trail with a retention period), observability,

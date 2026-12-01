@@ -73,3 +73,25 @@
   verbs: ["get"]
 {{- end }}
 {{- end }}
+
+{{/* Extra masking rules (masking.rules, or a Secret you made). The program reads them with --mask-file. */}}
+{{- define "log-analyzer.maskOn" -}}
+{{- if or .Values.masking.rules .Values.masking.existingSecret }}true{{- end -}}
+{{- end }}
+{{- define "log-analyzer.maskSecret" -}}
+{{- .Values.masking.existingSecret | default (printf "%s-masking" .Release.Name) -}}
+{{- end }}
+{{- define "log-analyzer.maskMount" -}}
+- name: masking
+  mountPath: /var/run/secrets/la-masking
+  readOnly: true
+{{- end }}
+{{- define "log-analyzer.maskVolume" -}}
+- name: masking
+  secret:
+    secretName: {{ include "log-analyzer.maskSecret" . }}
+    defaultMode: 0440
+    items:
+      - key: rules
+        path: rules
+{{- end }}

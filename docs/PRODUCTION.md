@@ -8,7 +8,7 @@ Log Analyzer has been tested on local k3d clusters, not on a production cluster.
 
 - **Read-only access.** The tools only read. The Helm chart creates one read-only Role in each namespace you list, with no secrets and no write verbs. Keep that list short.
 - **A token.** The service needs a token whenever it is opened to the network. The chart makes a random one, or uses a Secret you name.
-- **Masking.** Secrets and email addresses are masked before text is sent, saved or shown, and you can add your own rules with `--mask-file`. This is a safety net, not a guarantee ([DATA-FLOW.md](DATA-FLOW.md)). The Helm chart cannot pass a rule file yet.
+- **Masking.** Secrets and email addresses are masked before text is sent, saved or shown, and you can add your own rules with `--mask-file`. This is a safety net, not a guarantee ([DATA-FLOW.md](DATA-FLOW.md)). In the Helm chart, use `masking.rules` ([HELM.md](HELM.md)).
 - **A safe default.** The chart uses the built-in rules, so nothing leaves the cluster until you switch to live mode on purpose.
 
 ## What you must provide
