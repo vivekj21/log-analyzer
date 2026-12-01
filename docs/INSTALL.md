@@ -18,7 +18,7 @@ Your computer may warn about a program from an unknown publisher, because these 
 - Windows: choose "More info", then "Run anyway".
 - Mac: if it says the developer cannot be verified, run `xattr -d com.apple.quarantine ./log-analyzer` once.
 
-**Option B: run it from source.** You need Go 1.21 or newer. The exact Go version the project builds with is written in `go.mod`. If your Go is older, Go downloads that version by itself the first time you run it (this needs internet, and it does not work when `GOTOOLCHAIN=local` is set: then install the version from `go.mod`). Use `go run ./cmd/analyzer` wherever the examples below say `log-analyzer`.
+**Option B: run it from source.** You need Go 1.21 or newer. The exact Go version the project builds with is written in `go.mod`. If your Go is older, Go downloads that version by itself the first time you run it (this needs internet, and it does not work when `GOTOOLCHAIN=local` is set: then install the version from `go.mod`). Use `go run ./cmd/analyzer` wherever the examples below say `log-analyzer`. Or build one file once, in the folder you cloned: `go build -o bin/log-analyzer ./cmd/analyzer`, and then run `./bin/log-analyzer`.
 
 **Other things you may need later:** `kubectl`, logged in to the cluster, for a live cluster ([CLUSTER.md](CLUSTER.md)). An API key for a real AI model ([MODELS.md](MODELS.md)). `git`, only if you want reports committed to Git ([OUTPUT.md](OUTPUT.md)).
 

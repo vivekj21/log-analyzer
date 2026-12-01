@@ -4,7 +4,20 @@ Back to the [README](../README.md).
 
 This demo builds a small test cluster on your computer, breaks one application on purpose, and lets Log Analyzer find the cause. It uses the built-in rules, so **nothing leaves your computer and no API key is needed**. When you finish, one command deletes the cluster.
 
-You need Docker, [k3d](https://k3d.io), `kubectl` and the `log-analyzer` program ([INSTALL.md](INSTALL.md)). It takes about five minutes.
+You need Docker, [k3d](https://k3d.io), `kubectl`, `git` and Go (the version named in `go.mod`; see [INSTALL.md](INSTALL.md)). It takes about five minutes.
+
+## 0. Get the program
+
+The demo uses the newest code, so build the program from source. This makes one file, `bin/log-analyzer`:
+
+```bash
+git clone https://github.com/vivekj21/log-analyzer
+cd log-analyzer
+go build -o bin/log-analyzer ./cmd/analyzer
+./bin/log-analyzer --version        # prints the version
+```
+
+Stay in this folder for the rest of the demo. (After version 0.2.0 is released you can also download the program from the [Releases page](https://github.com/vivekj21/log-analyzer/releases); then write `log-analyzer` where this page says `./bin/log-analyzer`.)
 
 ## 1. Make a cluster that you can throw away
 
@@ -51,7 +64,7 @@ The application prints one error line and stops. Kubernetes keeps restarting it.
 ## 3. Ask Log Analyzer
 
 ```bash
-log-analyzer --llm heuristic --namespace la-demo --service config-demo \
+./bin/log-analyzer --llm heuristic --namespace la-demo --service config-demo \
   --symptom "pod in CrashLoopBackOff right after deploy"
 ```
 
