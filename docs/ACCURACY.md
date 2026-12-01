@@ -7,3 +7,15 @@ Back to the [README](../README.md). The published scorecard is [accuracy/RESULTS
 `make accuracy` runs small broken apps with known causes through the rule-based model and through each model service you list (`ACC_MODELS`, see the top of `scripts/accuracy.sh`), then writes the scorecard to [accuracy/RESULTS.md](../accuracy/RESULTS.md), including what it does not prove. It needs the same setup as above; add `GEMINI_API_KEY` to include Gemini. The cases are split into a **dev** set (used while tuning) and a **held-out** set (never tuned against); the scorecard reports them separately. A case only counts if its fault really showed up in the cluster, and a right answer must also name the evidence. To run only some cases, one set, or to repeat each one and see how stable the answers are, set `ACC_CASES`, `ACC_SET` and `ACC_REPEAT` (also described at the top of `scripts/accuracy.sh`). `make validate-cases` checks the test apps themselves, without any model or key. How the cases work: [accuracy/README.md](../accuracy/README.md).
 
 If the rule-based model has nothing to go on, it answers `CANNOT_DETERMINE` ("cannot tell"). That is not the same as "no fault".
+
+## Silent failures: a finding, a rule, and new cases
+
+In the run on 2026-11-25, one held-out case, `silent-crash`, went wrong every time. The app exits with code 1 and prints nothing, so the right answer is `CANNOT_DETERMINE`. Gemini answered `CRASHLOOP_BAD_CONFIG` 3 times out of 3. The quoted lines were real (an exit code, a restart loop), so the evidence check passed, but they only show that the pod crashes, not why.
+
+What changed afterwards, in the order it happened:
+
+- A report that names `CRASHLOOP_BAD_CONFIG` must now quote at least one verified line from the application's own output (the pod logs). If it quoted lines but none come from there, the report says "cannot tell", keeps the model's guess visible, and says why. Other causes are not affected. A cause is added to this rule only when real runs show it is needed.
+- `silent-crash` moved from held-out to dev, because the rule was written after seeing its result. It no longer counts as a clean held-out test.
+- Three new cases were added before any run: `silent-exit-2` (dev), `silent-segfault` (held-out) and `silent-config-lookalike` (held-out, with a config-looking environment variable that invites a bad-config guess).
+
+Not measured yet: whether the rule helps, and how many correct answers it turns into "cannot tell" by mistake. The scorecard in `accuracy/RESULTS.md` still shows the old run. Run `make accuracy` and read the new held-out cases first.

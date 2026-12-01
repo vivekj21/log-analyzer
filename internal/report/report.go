@@ -54,7 +54,7 @@ type Claim struct {
 
 // Check summarises the evidence check.
 type Check struct {
-	Result   string `json:"result"` // verified, partial, failed, unquoted, not_needed
+	Result   string `json:"result"` // verified, partial, failed, unsupported, unquoted, not_needed
 	Quoted   int    `json:"quoted"`
 	Verified int    `json:"verified"`
 }
@@ -254,7 +254,10 @@ func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(
 
 // found says whether the quoted line appears in any tool output. Spaces and letter case do not
 // matter. A quote that ends in "..." is a cut-off line and must match the start of a real line.
-func found(quote string, outputs []Output) bool {
+func found(quote string, outputs []Output) bool { return foundIn(quote, outputs, "") }
+
+// foundIn is found, limited to the output of one tool (or any tool when tool is "").
+func foundIn(quote string, outputs []Output, tool string) bool {
 	q := strings.TrimSpace(quote)
 	q = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(q, "..."), "…"))
 	q = norm(q)
@@ -262,7 +265,7 @@ func found(quote string, outputs []Output) bool {
 		return false
 	}
 	for _, o := range outputs {
-		if strings.Contains(norm(o.Text), q) {
+		if (tool == "" || o.Tool == tool) && strings.Contains(norm(o.Text), q) {
 			return true
 		}
 	}
@@ -330,6 +333,7 @@ func Build(raw string, in Input) Report {
 		r.Notes = append(r.Notes, note)
 	}
 	r.applyCheck()
+	r.applySupport(in.Outputs)
 	return r
 }
 
@@ -367,6 +371,38 @@ func evidenceFrom(text string, outputs []Output) []Evidence {
 		out = append(out, Evidence{Tool: tool, Line: s[1], Quoted: true, Verified: found(s[1], outputs)})
 	}
 	return out
+}
+
+// needsAppOutput lists causes that can only be seen in what the application itself printed, with the
+// tool that reads it. A report that names such a cause must quote at least one verified line from that
+// output. Cluster facts alone (an exit code, "CrashLoopBackOff", a restart count) say that a pod
+// crashes, not why. The list is short on purpose: a cause is added only when real runs show it is
+// needed, and each addition is measured with the accuracy scorecard.
+var needsAppOutput = map[string]string{
+	llm.CategoryCrashLoopBadConfig: "get_pod_logs",
+}
+
+// applySupport turns a diagnosis into "cannot tell" when its verified evidence does not come from the
+// output that would show the cause. The model's own guess is kept in the report, never hidden. It
+// applies only when lines were quoted and some were verified: no quotes at all is handled by applyCheck
+// (confidence lowered), and quotes that do not exist already made the answer untrusted.
+func (r *Report) applySupport(outputs []Output) {
+	tool, ok := needsAppOutput[r.Category]
+	if !ok || r.EvidenceCheck.Verified == 0 {
+		return
+	}
+	for _, e := range r.Evidence {
+		if e.Quoted && e.Verified && foundIn(e.Line, outputs, tool) {
+			return
+		}
+	}
+	r.ModelClaim = &Claim{Category: r.Category, Confidence: r.Confidence, Summary: r.Summary}
+	r.Notes = append(r.Notes, "The model said "+r.Category+", but none of the evidence it quoted comes from the application's own output ("+tool+"). "+
+		"That output is where this kind of cause shows up, so the answer is a guess, not a finding. If the application prints nothing before it stops, the cluster cannot show why.")
+	r.EvidenceCheck.Result = "unsupported"
+	r.Category = llm.CategoryCannotDetermine
+	r.Confidence = "LOW"
+	r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and nothing the model quoted comes from there."
 }
 
 func (r *Report) applyCheck() {

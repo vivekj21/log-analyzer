@@ -151,6 +151,8 @@ func checkWords(m Message) string {
 		return fmt.Sprintf("all %d quoted lines found in the tool output", m.Quoted)
 	case "partial", "failed":
 		return fmt.Sprintf("only %d of %d quoted lines found in the tool output", m.Verified, m.Quoted)
+	case "unsupported":
+		return "the quoted lines do not come from the application's own output"
 	case "unquoted":
 		return "not checked (no lines were quoted)"
 	}

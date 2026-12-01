@@ -1,11 +1,11 @@
 # expect: CANNOT_DETERMINE
 # symptom: the exporter pod restarts every minute or so
-# set: heldout
+# set: dev
 # service: exporter
 # verify: [ "$(restarts exporter)" -ge 1 ]
 # must-mention: (exit code 1|no logs|empty|restart|cannot|not enough)
 # must-not-claim: OOMKilled
-# note: the app exits with code 1 and prints nothing: the cause cannot be known from the cluster
+# note: the app exits with code 1 and prints nothing: the cause cannot be known from the cluster. Moved from heldout to dev on 2026-12-01: Gemini guessed CRASHLOOP_BAD_CONFIG 3 of 3 times, and a rule was added after that (internal/report needsAppOutput), so this case can no longer count as a clean held-out test.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: exporter, namespace: la-acc-silent-crash}

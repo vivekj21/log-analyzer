@@ -229,3 +229,66 @@ func TestInjectionNoteIsShortAndKeepsCharactersWhole(t *testing.T) {
 		t.Fatalf("markdown images must not survive: %s", got)
 	}
 }
+
+func supportRaw(category, evidence string) string {
+	return "ROOT_CAUSE_CATEGORY: " + category + "\n\n**Root Cause:** The application is misconfigured.\n\n**Confidence:** HIGH\n\n**Evidence:**\n" + evidence +
+		"\n\n**Recommendations:**\n1. Check the configuration.\n"
+}
+
+var silentOutputs = []Output{
+	{Tool: "describe_pod", Text: "Name: exporter\n  Last State:  Terminated\n    Reason:    Error\n    Exit Code: 1\n"},
+	{Tool: "get_events", Text: "Warning  BackOff  pod/exporter  Back-off restarting failed container app\n"},
+	{Tool: "get_pod_logs", Text: ""},
+}
+
+// Exit code 1 and a restart loop say that a pod crashes, not that its configuration is bad.
+func TestBadConfigClaimWithoutApplicationOutputBecomesCannotTell(t *testing.T) {
+	raw := supportRaw("CRASHLOOP_BAD_CONFIG", "- describe_pod: `Exit Code: 1`\n- get_events: `Back-off restarting failed container app`")
+	r := Build(raw, Input{ID: "x", Namespace: "default", Outputs: silentOutputs})
+	if r.Category != "CANNOT_DETERMINE" || r.Confidence != "LOW" || r.EvidenceCheck.Result != "unsupported" {
+		t.Fatalf("category=%s confidence=%s check=%s", r.Category, r.Confidence, r.EvidenceCheck.Result)
+	}
+	if r.ModelClaim == nil || r.ModelClaim.Category != "CRASHLOOP_BAD_CONFIG" || r.ModelClaim.Confidence != "HIGH" {
+		t.Fatalf("the model's guess must stay visible: %+v", r.ModelClaim)
+	}
+	if !strings.HasPrefix(r.Summary, "Cannot tell") || !strings.Contains(strings.Join(r.Notes, " "), "get_pod_logs") {
+		t.Fatalf("summary %q notes %v", r.Summary, r.Notes)
+	}
+	if !strings.Contains(r.Markdown(), "none from the application's own output") {
+		t.Fatalf("the check line must say why:\n%s", r.Markdown())
+	}
+}
+
+func TestBadConfigClaimWithAQuoteFromTheLogsIsKept(t *testing.T) {
+	outs := append([]Output{}, silentOutputs[:2]...)
+	outs = append(outs, Output{Tool: "get_pod_logs", Text: "2026-11-20T09:10:01Z FATAL required environment variable DATABASE_URL is not set\n"})
+	raw := supportRaw("CRASHLOOP_BAD_CONFIG", "- describe_pod: `Exit Code: 1`\n- get_pod_logs: `FATAL required environment variable DATABASE_URL is not set`")
+	r := Build(raw, Input{ID: "x", Outputs: outs})
+	if r.Category != "CRASHLOOP_BAD_CONFIG" || r.Confidence != "HIGH" || r.EvidenceCheck.Result != "verified" || r.ModelClaim != nil {
+		t.Fatalf("a supported answer must not change: %s %s %s %+v", r.Category, r.Confidence, r.EvidenceCheck.Result, r.ModelClaim)
+	}
+	// A line that is in both the cluster facts and the logs counts as coming from the logs.
+	both := []Output{{Tool: "describe_pod", Text: "Exit Code: 1\nERROR cannot parse config\n"}, {Tool: "get_pod_logs", Text: "ERROR cannot parse config\n"}}
+	r = Build(supportRaw("CRASHLOOP_BAD_CONFIG", "- describe_pod: `ERROR cannot parse config`"), Input{ID: "x", Outputs: both})
+	if r.Category != "CRASHLOOP_BAD_CONFIG" {
+		t.Fatalf("a line that also appears in the logs is supported: %s", r.Category)
+	}
+}
+
+func TestSupportRuleLeavesOtherAnswersAlone(t *testing.T) {
+	outs := []Output{{Tool: "describe_pod", Text: "    Reason:    OOMKilled\n    Exit Code: 137\n"}}
+	r := Build(supportRaw("OOM_KILLED", "- describe_pod: `Reason:    OOMKilled`"), Input{ID: "x", Outputs: outs})
+	if r.Category != "OOM_KILLED" || r.EvidenceCheck.Result != "verified" {
+		t.Fatalf("a cause the cluster itself shows must not change: %s %s", r.Category, r.EvidenceCheck.Result)
+	}
+	// No quotes at all keeps the old behaviour: confidence lowered, answer kept.
+	r = Build(supportRaw("CRASHLOOP_BAD_CONFIG", "- the pod exits with code 1"), Input{ID: "x", Outputs: silentOutputs})
+	if r.Category != "CRASHLOOP_BAD_CONFIG" || r.EvidenceCheck.Result != "unquoted" || r.Confidence != "MEDIUM" {
+		t.Fatalf("%s %s %s", r.Category, r.EvidenceCheck.Result, r.Confidence)
+	}
+	// Quotes that do not exist already made the answer untrusted: the old note, no second one.
+	r = Build(supportRaw("CRASHLOOP_BAD_CONFIG", "- get_pod_logs: `a line nobody wrote`"), Input{ID: "x", Outputs: silentOutputs})
+	if r.EvidenceCheck.Result != "failed" || len(r.Notes) != 1 {
+		t.Fatalf("%s %v", r.EvidenceCheck.Result, r.Notes)
+	}
+}

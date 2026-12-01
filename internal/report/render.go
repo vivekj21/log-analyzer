@@ -23,6 +23,8 @@ func (r Report) checkLine() string {
 		return fmt.Sprintf("%d of %d quoted lines found in the tool output", c.Verified, c.Quoted)
 	case "partial", "failed":
 		return fmt.Sprintf("only %d of %d quoted lines found in the tool output", c.Verified, c.Quoted)
+	case "unsupported":
+		return fmt.Sprintf("%d of %d quoted lines found, but none from the application's own output", c.Verified, c.Quoted)
 	case "unquoted":
 		return "not checked (the model quoted no lines)"
 	default:

@@ -58,12 +58,20 @@ func (h *HeuristicModel) Analyze(ctx context.Context, invID, prompt string) (*An
 }
 
 func (h *HeuristicModel) SendToolResults(ctx context.Context, invID string, r []protocol.ToolCallResult) (*AnalysisResult, error) {
+	// The application's own output (get_pod_logs) goes first, so that when the same words also
+	// appear in the pod description (for example inside the container's start command), the line
+	// quoted as evidence is the one the application really printed.
 	var combined strings.Builder
-	for _, res := range r {
-		combined.WriteString(res.Result)
-		combined.WriteString("\n")
-		combined.WriteString(res.Error)
-		combined.WriteString("\n")
+	for _, logsFirst := range []bool{true, false} {
+		for _, res := range r {
+			if (res.ToolName == "get_pod_logs") != logsFirst {
+				continue
+			}
+			combined.WriteString(res.Result)
+			combined.WriteString("\n")
+			combined.WriteString(res.Error)
+			combined.WriteString("\n")
+		}
 	}
 
 	h.mu.Lock()

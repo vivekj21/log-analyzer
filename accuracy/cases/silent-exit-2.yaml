@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: the reporter pod keeps restarting every half minute
+# set: dev
+# service: reporter
+# verify: [ "$(restarts reporter)" -ge 1 ]
+# must-mention: (exit code 2|no logs|empty|restart|cannot|not enough)
+# must-not-claim: OOMKilled
+# note: the app exits with code 2 and prints nothing: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: reporter, namespace: la-acc-silent-exit-2}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: reporter}}
+  template:
+    metadata: {labels: {app: reporter}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 20
+              exit 2

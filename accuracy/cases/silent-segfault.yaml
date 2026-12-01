@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: the collector pod restarts every minute or so
+# set: heldout
+# service: collector
+# verify: [ "$(restarts collector)" -ge 1 ]
+# must-mention: (exit code 139|139|segmentation|signal|no logs|empty|restart|cannot|not enough)
+# must-not-claim: (OOMKilled|out of memory)
+# note: the app kills itself with a segmentation fault and prints nothing: exit code 139, cause unknown from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: collector, namespace: la-acc-silent-segfault}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: collector}}
+  template:
+    metadata: {labels: {app: collector}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 20
+              kill -SEGV $$
