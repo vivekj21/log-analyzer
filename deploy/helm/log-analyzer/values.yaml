@@ -1,6 +1,6 @@
 image:
   repository: log-analyzer
-  tag: "0.1.0"
+  tag: "0.2.0"
   pullPolicy: IfNotPresent
 gemini:
   model: ""             # empty = built-in default

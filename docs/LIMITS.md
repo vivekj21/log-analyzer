@@ -1,6 +1,6 @@
 # Known limits
 
-Log Analyzer is an early release (v0.1.0). This page lists what you should know before relying on it. The short version is in the README, under "Good to know".
+Log Analyzer is an early release. This page lists what you should know before relying on it. The short version is in the README, under "Good to know".
 
 ## How much to trust a report
 - **The AI can be wrong.** A person should review every report before acting on it. The scorecard in [accuracy/RESULTS.md](../accuracy/RESULTS.md) shows where it is right and where it is not.

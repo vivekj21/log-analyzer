@@ -16,7 +16,7 @@ This is a personal open-source project. There is no guaranteed response time, bu
 
 ## Supported versions
 
-Only the latest `main` is supported.
+The latest release and `main` are supported. Older releases do not get fixes. See [docs/SUPPORT.md](docs/SUPPORT.md).
 
 ## How the project protects itself
 

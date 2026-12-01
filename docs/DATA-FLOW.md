@@ -17,6 +17,19 @@ The safe default is less accurate on purpose. You switch to live mode yourself, 
 - **Log-file mode:** if a model API key is set, the whole file, masked. A file longer than one part (50,000 characters, `--log-chunk-chars`) is read in parts: each part is its own request for notes, and a last request sends the notes (written by the model from your log) to be combined. Nothing is cut off. At most 8 parts are read (`--log-max-parts`); a longer file is not sent at all, you are told, and you can raise the limit. With no key, or with `--llm heuristic`, nothing is sent.
 - The AI's answers come back and are used to write the report.
 
+## What each model service receives
+The same content goes to whichever service you choose. Only the address and the sign-in differ.
+
+| Service | Where the request goes | How the key is sent |
+|---|---|---|
+| Gemini (`--provider=gemini`, the default) | Google's Gemini API | Google's client library, with your key |
+| OpenAI-compatible (`--provider=openai`) | The `--base-url` you set (OpenAI, Groq, OpenRouter, Mistral, or a server on your own machine). It must use https, or be localhost | `Authorization: Bearer` header |
+| Anthropic (`--provider=anthropic`) | Anthropic's API | `x-api-key` header |
+
+In every case the request holds: the fixed instructions of the tool, the names and parameter descriptions of the read-only tools (cluster mode), your symptom text (cut to one line of at most 500 characters), and the masked log text or tool output. Log text and tool output are marked as untrusted data. Earlier tool output in the same investigation is sent again with each new request.
+It never holds: your API key (it is only the sign-in), your kubeconfig, or the Kubernetes credentials of the tool.
+The service sees the model name and the request. Each service has its own rules on keeping and using it; see "Free tiers versus paid" below.
+
 ## What is masked first
 Before tool output or a log file is sent, stored or committed, these are replaced with `[REDACTED]`:
 passwords, tokens, API keys and similar `name=value` pairs (also in JSON, and as environment `name:`/`value:` pairs in YAML), passwords inside URLs (`scheme://user:password@host`), `Authorization` headers, AWS keys, GitHub, Google API, Stripe, Slack and `sk-` keys, JSON Web Tokens, private-key blocks, Kubernetes Secret values, and **email addresses**.

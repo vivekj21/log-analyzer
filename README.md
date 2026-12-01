@@ -131,11 +131,11 @@ Log Analyzer is an early release. A few habits keep you safe:
 - **Run it with a read-only Kubernetes account.** The Helm chart sets this up for you.
 - **Choose the mode for your data.** Masking covers secrets and email addresses, not everything. If your logs hold personal data, use the built-in rules (`--llm heuristic`) or a model server you run yourself. See [docs/DATA-FLOW.md](docs/DATA-FLOW.md).
 
-**Where it is young.** It has been tested on local k3d clusters, not yet on a production cluster, and the prompt-injection tests have so far run on Gemini only. The built-in rules are a simple helper; for real answers use an AI model. Audit trail, approvals and access control are on the [roadmap](docs/ROADMAP.md). **Early testers are welcome:** try it on a test cluster and open an issue with what you find. The full list is in [docs/LIMITS.md](docs/LIMITS.md).
+**Where it is young.** It has been tested on local k3d clusters, not yet on a production cluster, and the prompt-injection tests have so far run on Gemini only. The built-in rules are a simple helper; for real answers use an AI model. Audit trail, approvals and access control are on the [roadmap](docs/ROADMAP.md). **Early testers are welcome:** try it on a test cluster and open an issue with what you find. The full list is in [docs/LIMITS.md](docs/LIMITS.md). **If a report is wrong, tell us:** choose "Wrong or unhelpful diagnosis" when you [open an issue](https://github.com/vivekj21/log-analyzer/issues/new/choose). Support and release rules: [docs/SUPPORT.md](docs/SUPPORT.md).
 
 ## Read next
 
-[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
+[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/DEMO.md](docs/DEMO.md) (try it on a throwaway cluster) · [docs/PRODUCTION.md](docs/PRODUCTION.md) (before team use) · [docs/SUPPORT.md](docs/SUPPORT.md) (help and releases) · [CHANGELOG.md](CHANGELOG.md) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
 
 <details>
 <summary>For contributors: develop, and project layout</summary>
@@ -162,7 +162,7 @@ internal/protocol messages between agents
 internal/ttlmap   map whose idle entries expire
 evals/            attack cases and results
 deploy/helm       Helm chart
-docs/             INSTALL, MODELS, OUTPUT, CLUSTER, HELM, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, LIMITS, ROADMAP, guide/
+docs/             INSTALL, DEMO, MODELS, OUTPUT, CLUSTER, HELM, PRODUCTION, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, SUPPORT, LIMITS, ROADMAP, guide/
 testdata/         sample logs
 incidents/        reports written by early runs
 ```

@@ -1,0 +1,60 @@
+name: Wrong or unhelpful diagnosis
+description: The report said something that was not true, or missed the real cause. These reports help most.
+labels: ["wrong-diagnosis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A wrong diagnosis is the most useful thing you can tell us.
+        **Do not paste secrets, passwords, tokens or personal data.** Masking is not perfect. Check every line you paste.
+  - type: textarea
+    id: said
+    attributes:
+      label: What did the report say?
+      description: The category and the explanation. The first lines of the report are enough.
+    validations:
+      required: true
+  - type: textarea
+    id: real
+    attributes:
+      label: What was really wrong?
+      description: If you know. If you do not know, say so.
+    validations:
+      required: true
+  - type: input
+    id: id
+    attributes:
+      label: Investigation id
+      description: It is on the last line of the report, after the word "Investigation".
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Which mode ran?
+      options:
+        - Built-in rules (--llm heuristic)
+        - Live, with an AI model
+        - I am not sure
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Which model service and model name? (live mode only)
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Run `log-analyzer --version`.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Log lines or Kubernetes output that show the real cause (optional)
+      description: Only a few lines, only what is needed. Remove anything private first.
+      render: text
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed secrets and personal data from everything I pasted.
+          required: true

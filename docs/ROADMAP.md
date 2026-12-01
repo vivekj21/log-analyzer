@@ -18,6 +18,10 @@ structured reports whose quoted evidence is checked against the tool output, and
 5. Done: a Helm Deployment and Service for `serve` (`server.enabled=true`), tested on k3d. Still open: a TLS option, and a test under real load.
 6. Done: finished alert investigations are posted to Slack or a webhook (docs/CHATOPS.md), people can rate reports, and `log-analyzer ratings FILE` prints a scorecard (docs/RATINGS.md). Still open: real Slack buttons (needs a Slack app), a TLS option, and trying it with real teams.
 
+## Next: learn from real use
+7. Done: a way to report a wrong diagnosis (issue form), a demo on a throwaway cluster (docs/DEMO.md), a checklist before team use (docs/PRODUCTION.md), and a support and release policy (docs/SUPPORT.md).
+8. Still open, and decided by what testers report: masking patterns you can configure, prompt-injection tests on every provider, and more evidence types (metrics, NetworkPolicies, quotas). Evidence types are added only where real users need them.
+
 ## Later: after the core is solid
 Investigation record (an append-only, redacted audit trail with a retention period), observability,
 approval workflow, more triggers and outputs (tickets out), shared report storage, stronger masking,

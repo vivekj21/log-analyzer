@@ -15,7 +15,7 @@ if ! command -v helm >/dev/null; then
   curl -fsSL https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar -xz -C "$t" && mv "$t/linux-amd64/helm" ~/.local/bin/helm || { echo "helm download failed"; exit 1; }
 fi
 helm version --short
-IMG=log-analyzer:0.1.0
+IMG=log-analyzer:0.2.0
 echo "== building image"; docker build -q -t "$IMG" . >/dev/null || { echo "docker build failed"; exit 1; }
 NAME="la-helm-$$"; PREV=$(kubectl config current-context 2>/dev/null || true)
 echo "== creating throwaway cluster $NAME"

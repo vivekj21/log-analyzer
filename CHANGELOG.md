@@ -1,0 +1,31 @@
+# Changelog
+
+What changed in each release. Newest first. How versions work: [docs/SUPPORT.md](docs/SUPPORT.md).
+
+## 0.2.0
+
+**Changes that can affect you**
+- A "bad configuration" diagnosis (`CRASHLOOP_BAD_CONFIG`) must now quote at least one line that really came from the application's own logs. If it cannot, the report says it cannot tell and keeps the model's guess visible in the notes. You may see "cannot tell" where an earlier version gave a confident answer. That is on purpose: a guess is not a finding.
+- The built-in rules now quote the line from the pod logs, not the same words found in the pod description.
+- The report is built from the answer: answer first, quoted evidence checked against the tool output, what was ruled out, and the next command.
+- A long log file is read whole, in parts of 50,000 characters, instead of cutting it. A file over the limit is not sent, and you are told.
+
+**New**
+- `log-analyzer serve` (a REST API) and `--server` to ask it with the usual flags; an Alertmanager webhook.
+- The Helm chart can run the web service (`server.enabled`) with a token Secret and one read-only Role per listed namespace.
+- Finished alert investigations can be posted to Slack or a webhook; people can rate reports; `log-analyzer ratings FILE` prints a scorecard.
+- 41 more prompt-injection attack cases, with checks for planted links, commands and prompt leaks.
+- New accuracy cases for applications that fail silently.
+- Docs: a demo on a throwaway cluster, a checklist before team use, what each model service receives, and a support and release page. A "Wrong or unhelpful diagnosis" issue form.
+
+**Security**
+- The reported symptom (alert text or what a person typed) is cut to one line and marked as untrusted data.
+- In log-file mode with an API key, the log text is marked as untrusted data with a fresh random token, as in cluster mode.
+
+**Fixes**
+- A tool name written in backticks is no longer counted as a quoted evidence line.
+- The README now starts with a two-minute first try.
+
+## 0.1.0
+
+First public release.
