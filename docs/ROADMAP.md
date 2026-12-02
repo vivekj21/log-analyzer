@@ -10,9 +10,6 @@ structured reports whose quoted evidence is checked against the tool output, and
 1. Release working state when an investigation ends, and check the policy and producer for races.
 2. Real-incident test set: second version done (labelled apps with a dev and a held-out set, checked that each fault really shows up, explanation checklist; `make accuracy`, scorecard in accuracy/RESULTS.md, rules in accuracy/README.md). Next: cases taken from real past incidents, and tools that can show NetworkPolicies and metrics.
 
-## Being tested: a second opinion from Laya
-Laya is a small local classifier. A free test (`make laya-probe`, guide: LAYA.md) finds out whether it names the cause well enough, with no training, to be worth adding as an optional second opinion in the report. The test is built; its result is not in yet. If the bar is met, the next step is an optional sidecar behind a flag such as `--classifier-url`, shown as "agrees" or "disagrees", never changing the model's answer. If not, we write the result here. A set of known health checks (utilization, saturation and errors for each resource) with a trained Laya making the final call needs many labelled examples first; `--save-tool-output` and the accuracy cases are where that set starts.
-
 ## Then: decide before building
 3. Where logs go and credentials: done. Decisions in docs/DATA-FLOW.md; the key comes from a file or the environment through a small provider interface (internal/creds), the chart mounts it as a file. Model providers: Gemini, OpenAI-compatible (Groq, OpenRouter, OpenAI, Ollama ...) and Anthropic are supported; accuracy on a real OpenAI-compatible service (Groq) is measured, see accuracy/RESULTS.md; the Anthropic client has not run against the real service yet, and prompt-injection results for both new providers are still to be measured. Still open: stronger masking of personal data beyond emails; direct secret-manager providers if people ask.
 4. Credentials: a plugin mechanism plus a good built-in one.
@@ -34,3 +31,6 @@ vulnerability scanning.
 masked secrets, injection defences, a read-only Kubernetes account in the chart, and a token whenever the REST API is
 opened to the network. Per-user permissions, single sign-on and an audit trail are built when real users ask for them.
 Ease of use comes first.
+
+## Tried and not adopted
+A local classifier (Laya) as an optional second opinion in the report was tested and did not reach the bar we set, so it is not planned. What was done and why: [LAYA.md](LAYA.md). It could return if a classifier trained on labelled cases meets the same bar; more labelled cases come first.

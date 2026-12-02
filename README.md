@@ -166,7 +166,7 @@ Log Analyzer is an early release. A few habits keep you safe:
 
 ## Read next
 
-[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/LAYA.md](docs/LAYA.md) (a free test of a possible second opinion, not part of the program yet) · [docs/DEMO.md](docs/DEMO.md) (try it on a throwaway cluster) · [docs/PRODUCTION.md](docs/PRODUCTION.md) (before team use) · [docs/SUPPORT.md](docs/SUPPORT.md) (help and releases) · [CHANGELOG.md](CHANGELOG.md) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
+[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/DEMO.md](docs/DEMO.md) (try it on a throwaway cluster) · [docs/PRODUCTION.md](docs/PRODUCTION.md) (before team use) · [docs/SUPPORT.md](docs/SUPPORT.md) (help and releases) · [CHANGELOG.md](CHANGELOG.md) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
 
 <details>
 <summary>For contributors: develop, and project layout</summary>
@@ -200,7 +200,7 @@ accuracy/         labelled test apps and the published scorecard
 scripts/          the shell and Python tooling behind make
 evals/            attack cases and results
 deploy/helm       Helm chart
-docs/             INSTALL, DEMO, MODELS, OUTPUT, CLUSTER, HELM, PRODUCTION, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, SUPPORT, LIMITS, ROADMAP, RELEASING, LAYA, guide/
+docs/             INSTALL, DEMO, MODELS, OUTPUT, CLUSTER, HELM, PRODUCTION, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, SUPPORT, LIMITS, ROADMAP, RELEASING, guide/
 testdata/         sample logs
 incidents/        reports written by early runs
 ```
@@ -209,3 +209,5 @@ incidents/        reports written by early runs
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). To report a security problem, see [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Also tried: [Laya, a small local classifier as a second opinion: what happened and why](docs/LAYA.md).

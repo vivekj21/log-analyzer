@@ -62,7 +62,7 @@ Comment lines at the top, then ordinary Kubernetes YAML. Every object lives in t
 
 ## Tool output kept for later tests
 
-Every run also keeps, for each case, the masked tool output the rule-based analysis collected, in `<run folder>/evidence/<case>/`, with `truth.txt` (the true cause), `symptom.txt`, `set.txt` (dev or heldout) and `rules.txt` (the rule-based answer) beside it. It costs nothing, because the rule-based mode sends nothing anywhere. A free test of Laya reads it: [docs/LAYA.md](../docs/LAYA.md). `ACC_SAVE=0` makes a full run leave `accuracy/RESULTS.md` untouched (the table goes into the run folder), which is what you want when you run only to keep the tool output. The folder describes the test cluster, so treat it as sensitive.
+Every run also keeps, for each case, the masked tool output the rule-based analysis collected, in `<run folder>/evidence/<case>/`, with `truth.txt` (the true cause), `symptom.txt`, `set.txt` (dev or heldout) and `rules.txt` (the rule-based answer) beside it. It costs nothing, because the rule-based mode sends nothing anywhere. `make laya-probe` reads it to test a local classifier for free (what was found: [docs/LAYA.md](../docs/LAYA.md)). `ACC_SAVE=0` makes a full run leave `accuracy/RESULTS.md` untouched (the table goes into the run folder), which is what you want when you run only to keep the tool output. The folder describes the test cluster, so treat it as sensitive.
 
 ## Commands
 

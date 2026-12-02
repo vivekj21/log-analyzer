@@ -6,7 +6,7 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 
 **New**
 - `--save-tool-output DIR`: also saves the masked tool output of a cluster investigation, one numbered file per tool call, in a new or empty folder only you can read. The end-of-run note says where it went. It is refused with `--log-file` and with `--server`, and a folder that already has files is refused before anything runs.
-- A free test of Laya, a small local classifier, as a possible second opinion: `make laya-probe` (guide: docs/LAYA.md). `make accuracy` now keeps the rule-based run's tool output and the true causes for it, and `ACC_SAVE=0` keeps `accuracy/RESULTS.md` untouched. Log Analyzer itself does not use Laya yet.
+- `make accuracy` now keeps the rule-based run's tool output and the true causes for it (`ACC_SAVE=0` keeps `accuracy/RESULTS.md` untouched), and `make laya-probe` tests a local classifier on that data for free. Laya was tested this way and not adopted: see docs/LAYA.md.
 
 ## 0.3.0
 
