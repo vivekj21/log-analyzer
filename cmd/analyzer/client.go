@@ -19,7 +19,7 @@ import (
 // Options that make no sense when a running server does the work.
 var notWithServer = []string{
 	"log-file", "mask-file", "log-chunk-chars", "log-max-parts", "provider", "base-url", "allow-http", "api-key-file", "gemini-key-file", "model",
-	"llm", "recordings-dir", "dry-run", "case-id", "git", "git-repo", "branch",
+	"llm", "recordings-dir", "dry-run", "case-id", "git", "git-repo", "branch", "save-tool-output",
 }
 
 // normalizeServer turns what a person types into a base address: "127.0.0.1:8080", ":8080" and

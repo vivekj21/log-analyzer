@@ -60,6 +60,10 @@ Comment lines at the top, then ordinary Kubernetes YAML. Every object lives in t
 - Answers are kept per version of the Go code (`internal/`, `cmd/`, `go.mod`, `go.sum`, which include the prompt and the tool definitions), case file, model and run number, in `~/log-analyzer-accuracy-logs/cells`. A later run of the same code reuses them and only asks for what is missing. So a partial run is not wasted: run `ACC_SET=heldout make accuracy`, then `ACC_SET=dev make accuracy`, then `make accuracy`, and the last one only fills the gaps and writes the full `RESULTS.md`. A change to scripts, docs or the Makefile keeps the answers. A change to the Go code, a changed case file, or uncommitted Go changes starts fresh. Failed runs are never kept. `ACC_REUSE=0` turns this off.
 - Only a full run, with every case, is written to `accuracy/RESULTS.md`. A partial run is printed and saved in its log folder, so the committed scorecard always compares like with like. After a full run, `make commit-results` commits and pushes only `accuracy/RESULTS.md`, and refuses if the run was partial, if any case was not scored, or if any cell failed (⛔).
 
+## Tool output kept for later tests
+
+Every run also keeps, for each case, the masked tool output the rule-based analysis collected, in `<run folder>/evidence/<case>/`, with `truth.txt` (the true cause), `symptom.txt`, `set.txt` (dev or heldout) and `rules.txt` (the rule-based answer) beside it. It costs nothing, because the rule-based mode sends nothing anywhere. A free test of Laya reads it: [docs/LAYA.md](../docs/LAYA.md). `ACC_SAVE=0` makes a full run leave `accuracy/RESULTS.md` untouched (the table goes into the run folder), which is what you want when you run only to keep the tool output. The folder describes the test cluster, so treat it as sensitive.
+
 ## Commands
 
 - `make validate-cases`: starts every case and checks that its fault shows up. No key, no model, no cost. Run it after adding or changing a case.

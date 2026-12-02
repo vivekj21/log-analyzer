@@ -1,0 +1,22 @@
+{
+  "_about": "The 16 root-cause categories for the Laya probe (scripts/laya-probe.py). Each description is the sentence the AI models get in their prompt (internal/llm/gemini.go), unchanged, so Laya is asked the same question. NO_FAULT and CANNOT_DETERMINE use the wording of the prompt's Honest Answers section. scripts/check-laya-probe.sh fails if this file and the Go code drift apart. If you change a description after seeing held-out results, those results no longer count (accuracy/README.md).",
+  "instructions": "Which cause best explains the problem that was reported? If several things are wrong, pick the problem that explains the reported symptom. If an app shows errors only because something it depends on broke first, pick what broke first.",
+  "categories": {
+    "OOM_KILLED": "a container was killed for using more memory than its limit (OOMKilled, exit code 137).",
+    "CRASHLOOP_BAD_CONFIG": "the app starts and then exits because of wrong settings, a wrong command, or an unreadable or invalid file.",
+    "IMAGE_PULL_FAIL": "the container image cannot be pulled (wrong name or tag, registry not reachable, no permission).",
+    "READINESS_PROBE_FAIL": "the container runs, but its readiness probe fails, so it gets no traffic.",
+    "LIVENESS_PROBE_KILL": "a liveness probe fails, so Kubernetes keeps killing and restarting a container.",
+    "DB_LOCK": "database queries wait on, or time out on, locks.",
+    "DEPENDENCY_DOWN": "a service this app needs has no running pods or refuses connections, and that was the first thing to break.",
+    "DNS_FAIL": "a name lookup fails (wrong service name, wrong namespace in the name, DNS itself down).",
+    "QUOTA_EXCEEDED": "a ResourceQuota or LimitRange stops pods from being created.",
+    "RBAC_DENIED": "the Kubernetes API answers \"forbidden\" or \"unauthorized\" to the app's service account.",
+    "UNSCHEDULABLE": "a pod stays Pending because no node fits it (CPU, memory, taints, node selector, affinity).",
+    "STORAGE_FAIL": "a volume claim cannot be bound or mounted.",
+    "SERVICE_MISROUTE": "a Service does not send traffic to healthy pods (selector or port does not match).",
+    "MISSING_CONFIG_OBJECT": "a pod cannot start because a ConfigMap or Secret (or a key in it) that it references does not exist.",
+    "NO_FAULT": "the pods, events and logs show nothing wrong.",
+    "CANNOT_DETERMINE": "the evidence is missing or does not point to one cause."
+  }
+}

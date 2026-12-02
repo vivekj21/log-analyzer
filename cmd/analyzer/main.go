@@ -49,6 +49,7 @@ func main() {
 		maskFile     = flag.String("mask-file", os.Getenv("LOG_ANALYZER_MASK_FILE"), "File with extra masking rules (lines \"text: ...\" or \"regex: ...\"). Only adds masking")
 		logChunk     = flag.Int("log-chunk-chars", agent.DefaultLogChunkChars, "With a model: a long log file is read in parts of this many characters")
 		logMaxParts  = flag.Int("log-max-parts", agent.DefaultLogMaxParts, "With a model: the most parts to read. A longer log is not sent at all, and you are told")
+		saveEvidence = flag.String("save-tool-output", "", "Also save the tool output the investigation collected (masked) into this new or empty folder, one file per tool call. Cluster investigations only")
 		createBranch = flag.Bool("branch", false, "Create a separate git branch for the incident (default false: commit to current branch)")
 	)
 	mf := registerModelFlags(flag.CommandLine)
@@ -67,6 +68,16 @@ func main() {
 	if *server != "" {
 		os.Exit(runClient(clientArgs{server: *server, tokenFile: *tokenFile, output: *output,
 			namespace: *namespace, service: *service, symptom: *symptom, since: *since, timeout: *timeout, set: flagsSet()}))
+	}
+	if *saveEvidence != "" && *logFile != "" {
+		fmt.Fprintln(os.Stderr, "--save-tool-output saves what a cluster investigation collected with kubectl. With --log-file the log is the input, and you already have it.")
+		os.Exit(2)
+	}
+	if flagsSet()["save-tool-output"] {
+		if err := prepareEvidenceDir(*saveEvidence); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
 	}
 	gitOn := gitRequested(flagsSet(), *enableGit, *gitRepo)
 	loadMaskFile(*maskFile)
@@ -124,6 +135,9 @@ func main() {
 	if *output != "" {
 		log.Printf("Save report to   : %s", *output)
 	}
+	if *saveEvidence != "" {
+		log.Printf("Save tool output: %s", *saveEvidence)
+	}
 	log.Println("================================================================================")
 
 	// 1. Tool Schema & Default-Deny Allowlist
@@ -148,6 +162,10 @@ func main() {
 	producerAgent := agent.NewProducerAgent(bus, toolRegistry, reportChan, fetcherAgent)
 	producerAgent.SetCreateBranch(*createBranch)
 	producerAgent.SetGitPersistence(gitOn, *gitRepo)
+	evidence := &evidenceSaver{dir: *saveEvidence}
+	if *saveEvidence != "" {
+		producerAgent.SetEvidenceSaver(evidence.save)
+	}
 
 	analyzerAgent := agent.NewAnalyzerAgent(bus, model)
 	producerAgent.SetCleanup(func(id string) {
@@ -208,6 +226,10 @@ func main() {
 			SentToModel: (*llmMode == "live" || *llmMode == "record") && apiKey != "",
 			Provider:    *provider, Model: *modelName,
 			OutputAsked: *output != "",
+		}
+		if *saveEvidence != "" {
+			sum.ToolOutputDir = *saveEvidence
+			sum.ToolOutputFiles, sum.ToolOutputFailed = evidence.result()
 		}
 		if *output != "" {
 			sum.OutputPath, sum.OutputFailed = saveReport(*output, "k8s "+*namespace+" "+*service, report)

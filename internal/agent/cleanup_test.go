@@ -84,3 +84,41 @@ func TestEveryToolIsReachable(t *testing.T) {
 		}
 	}
 }
+
+// The saver gets everything that was collected, once, and finish still drops the state.
+func TestFinishHandsTheEvidenceToTheSaverOnce(t *testing.T) {
+	inv := protocol.NewInvestigation("a", "sym", "ns", "", "1h")
+	inv.AddEvidence(protocol.FetchResponsePayload{ToolName: "list_pods", Output: "p"})
+	inv.AddEvidence(protocol.FetchResponsePayload{ToolName: "get_events", Output: "e", Error: "boom"})
+	p := &ProducerAgent{
+		investigations: map[string]*protocol.Investigation{"a": inv},
+		followUpCounts: map[string]int{},
+	}
+	var calls int
+	var got []protocol.FetchResponsePayload
+	var gotID string
+	p.SetEvidenceSaver(func(id string, ev []protocol.FetchResponsePayload) { calls++; gotID = id; got = ev })
+	p.finish("a")
+	p.finish("a") // a second finish of the same investigation must not save again
+	if calls != 1 || gotID != "a" {
+		t.Fatalf("the saver must run exactly once for investigation a: calls=%d id=%q", calls, gotID)
+	}
+	if len(got) != 2 || got[0].ToolName != "list_pods" || got[1].ToolName != "get_events" || got[1].Error != "boom" {
+		t.Fatalf("the saver must get all the evidence, in order: %+v", got)
+	}
+	got[0].Output = "changed" // the saver holds a copy: changing it must not change the investigation
+	if inv.EvidenceSnapshot()[0].Output != "p" {
+		t.Fatal("the saver must get a copy, not the investigation's own list")
+	}
+	if _, ok := p.investigations["a"]; ok {
+		t.Fatal("finish must still drop the investigation")
+	}
+}
+
+func TestFinishWithoutASaverIsUnchanged(t *testing.T) {
+	p := &ProducerAgent{
+		investigations: map[string]*protocol.Investigation{"a": protocol.NewInvestigation("a", "", "ns", "", "1h")},
+		followUpCounts: map[string]int{},
+	}
+	p.finish("a") // must not panic with no saver
+}

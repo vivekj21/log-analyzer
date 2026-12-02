@@ -29,6 +29,11 @@ type runSummary struct {
 	OutputPath   string // set when the file was saved
 	OutputFailed bool
 
+	// Tool output (--save-tool-output).
+	ToolOutputDir    string // set when it was asked for
+	ToolOutputFiles  int
+	ToolOutputFailed bool
+
 	// Git (--git / --git-repo).
 	Git       gitState
 	GitDetail string // for example "incident.md (commit abc1234)"
@@ -48,6 +53,15 @@ func (s runSummary) String() string {
 		fmt.Fprintf(&b, "  File   : saved to %s\n", s.OutputPath)
 	case !s.OutputAsked:
 		b.WriteString("  File   : not saved. To keep a copy, add: --output report.md\n")
+	}
+
+	switch {
+	case s.ToolOutputDir != "" && s.ToolOutputFailed:
+		fmt.Fprintf(&b, "  Inputs : NOT fully saved to %s (see the warning above)\n", s.ToolOutputDir)
+	case s.ToolOutputDir != "" && s.ToolOutputFiles == 0:
+		fmt.Fprintf(&b, "  Inputs : nothing was collected, so %s is empty\n", s.ToolOutputDir)
+	case s.ToolOutputDir != "":
+		fmt.Fprintf(&b, "  Inputs : %d tool outputs saved in %s (masked, private to you)\n", s.ToolOutputFiles, s.ToolOutputDir)
 	}
 
 	switch s.Git {

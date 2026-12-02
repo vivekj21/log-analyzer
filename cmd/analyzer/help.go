@@ -48,6 +48,10 @@ AI MODEL (optional: without a key, built-in rules run and nothing leaves your co
   --llm MODE           live (default), heuristic (rules only, nothing sent), record, replay
   --mask-file FILE     extra masking rules, one per line: "text: Acme Corp" or "regex: CUST-[0-9]{6}".
                        They only add masking; the built-in masking always runs (env LOG_ANALYZER_MASK_FILE)
+  --save-tool-output DIR
+                       also save the tool output a cluster investigation collected (masked), one file
+                       per tool call, into this new or empty folder, so you can see what the analysis
+                       worked from. Treat the folder as sensitive
   --log-chunk-chars N  a long log file is read in parts of this many characters (default 50000)
   --log-max-parts N    the most parts to read (default 8). A longer log is not sent and you are told
 

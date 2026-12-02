@@ -18,6 +18,7 @@
 | `GEMINI_API_KEY` | environment | none | Gemini key as plain text. Simple, but easier to leak than a file. Never put it in code. |
 | `GEMINI_MODEL` | environment | see `internal/llm/defaults.go` | Model name. `--model` overrides it. |
 | `--output`, `-o` | flag | none | Also save the report as a markdown file. An existing folder, or a value ending in `/`, gets a new named file; any other value is the file to write (replaced if it exists). The report is always shown on the screen too. |
+| `--save-tool-output` | flag | none | Also save the tool output a cluster investigation collected (masked) into this new or empty folder, one numbered file per tool call, so you can see what the analysis worked from. Refused with `--log-file` (the log is the input) and with `--server`. The folder is private to you; treat it as sensitive. Used by [LAYA.md](LAYA.md). |
 | `--git` | flag | off | Also commit the report to a Git repository. Needs `git` on your PATH. `--git=false` always wins. |
 | `--git-repo` | flag | `~/log-analyzer-incidents` (with `--git`) | The Git repository for the commit. Giving this flag turns `--git` on. |
 | `--branch` | flag | off | Commit on a new branch for each incident instead of the current branch. |
@@ -32,7 +33,7 @@ The report is always shown on the screen (standard output). Messages and warning
 
 Saving is optional: `--output` writes a markdown file, and `--git` or `--git-repo` commits to Git. If either fails (no `git` installed, a folder that cannot be written), one warning is printed, the report on the screen stays complete, and the warning does not change the exit code.
 
-At the end of every run a short note, also on standard error, says where things went: the report, the file, the Git commit, and whether any log text was sent to a model service. It suggests `--output` or `--git-repo` only when you did not use them. Running the program with no arguments prints a short "how to start" message and exits with code 2. `--help` lists every flag, grouped by purpose.
+At the end of every run a short note, also on standard error, says where things went: the report, the file, the tool output (only if you asked with `--save-tool-output`), the Git commit, and whether any log text was sent to a model service. It suggests `--output` or `--git-repo` only when you did not use them. Running the program with no arguments prints a short "how to start" message and exits with code 2. `--help` lists every flag, grouped by purpose.
 
 ## Where the key comes from
 Checked in this order; the first one that has a key wins:

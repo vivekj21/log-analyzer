@@ -17,7 +17,12 @@
 #   ACC_TIMEOUT=4m  time allowed for one answer (a slow or rate-limited service may need more, e.g. 10m)
 #   ACC_SLOW="groq" labels (from ACC_MODELS) that get a pause of ACC_PAUSE seconds after each answer,
 #   ACC_PAUSE=60    so a service with a low tokens-per-minute limit can recover between cases (both are the default)
+#   ACC_SAVE=0      never write accuracy/RESULTS.md, even after a full run (the table goes to <run>/partial-results.md). Use it for a run
+#                   whose only purpose is to keep the tool output, for example before `make laya-probe`: it protects the committed scorecard.
 #   ACC_LOGS_DIR    where each run keeps its logs (default ~/log-analyzer-accuracy-logs/<date-time>/)
+#   Every run also keeps, for each case, the tool output the rule-based analysis collected (masked) in <run>/evidence/<case>/,
+#   with truth.txt, symptom.txt, set.txt and rules.txt beside it. It costs nothing (the rule-based model sends nothing anywhere) and
+#   it is what `make laya-probe` reads. Treat the folder as sensitive: it describes the test cluster.
 #   A failed run is labelled with its reason in errors.txt and on the scorecard: rate_limit (limit or quota reached), network
 #   (service not reachable), auth (key refused), timeout, service (the service answered with an error such as 500/503), other. A network failure is retried twice (after 20s, then 60s;
 #   ACC_RETRY_WAITS="20 60", use "" for none) before it counts. After 3 failed runs in a row for a rate limit or a refused key (6 for any other reason), a model is not called again
@@ -199,7 +204,7 @@ CASES="$VALID"; [ -n "$SKIPPED" ] && ACC_CASES="$CASES"
 
 # the category the report committed to Git (first 20 lines hold it), or ERROR / NONE
 answer() { # $1=case $2=column name  rest = analyzer arguments; the key (if any) is in LLM_API_KEY; CELL (if set) is where the answer is kept
-  local repo f cat ex tries t0 c=$1 col=$2 svc svcargs=() attempt=0 class waits=(${ACC_RETRY_WAITS-20 60}); shift 2
+  local repo f cat ex tries t0 c=$1 col=$2 svc svcargs=() evargs=() attempt=0 class waits=(${ACC_RETRY_WAITS-20 60}); shift 2
   if [ -n "${CELL:-}" ] && [ -s "$CELL" ]; then   # asked before at this commit: reuse
     cat=$(sed -n 1p "$CELL"); ex=$(sed -n 2p "$CELL")
     [ "$ex" = "-" ] || printf '%s\t%s\t%s\t%s\n' "$c" "$col" "$RUN" "$ex" >> "$OUT/explain.tsv"
@@ -209,7 +214,8 @@ answer() { # $1=case $2=column name  rest = analyzer arguments; the key (if any)
   svc=$(case_meta "$c" service); svc="${svc:-$c}"; [ "$svc" = "-" ] || svcargs=(--service "$svc")
   while :; do
     repo=$(mktemp -d)
-    if "$OUT/analyzer" "$@" --namespace "la-acc-$c" "${svcargs[@]}" --symptom "$SYMPTOM" \
+    evargs=(); if [ -n "${EVD:-}" ]; then rm -rf "$EVD"; evargs=(--save-tool-output "$EVD"); fi
+    if "$OUT/analyzer" "$@" --namespace "la-acc-$c" "${svcargs[@]}" "${evargs[@]}" --symptom "$SYMPTOM" \
          --since 30m --git-repo "$repo" --timeout "${ACC_TIMEOUT:-4m}" >"$OUT/$c-$col-$RUN.log" 2>&1; then break; fi
     class=$(failure_class "$OUT/$c-$col-$RUN.log")
     if [ "$class" = network ] && [ "$attempt" -lt "${#waits[@]}" ]; then sleep "${waits[$attempt]}"; attempt=$((attempt+1)); continue; fi
@@ -253,7 +259,7 @@ run_case() { # $1 = case, $2 = row file name (keeps the table in case order when
   echo "== case $c (truth $TRUTH), $REPEAT run(s) per model"
   HL=""; ML=(); for _ in "${LABELS[@]:-}"; do ML+=(""); done
   for ((RUN=1; RUN<=REPEAT; RUN++)); do
-    H=$(CELL="" answer "$c" rules --llm heuristic)
+    H=$(EVD="$OUT/evidence/$c" CELL="" answer "$c" rules --llm heuristic)
     HL="${HL:+$HL,}$H"
     i=0
     for spec in "${SPECS[@]:-}"; do
@@ -277,6 +283,9 @@ run_case() { # $1 = case, $2 = row file name (keeps the table in case order when
       i=$((i+1))
     done
   done
+  mkdir -p "$OUT/evidence/$c"   # the labels the Laya probe needs, beside the saved tool output
+  printf '%s\n' "$TRUTH" > "$OUT/evidence/$c/truth.txt"; printf '%s\n' "$SYMPTOM" > "$OUT/evidence/$c/symptom.txt"
+  printf '%s\n' "$(case_meta "$c" set)" > "$OUT/evidence/$c/set.txt"; printf '%s\n' "${HL##*,}" > "$OUT/evidence/$c/rules.txt"
   ROW="$c$SIM"$'\t'"$TRUTH"$'\t'"$HL"
   i=0; for spec in "${SPECS[@]:-}"; do [ -n "$spec" ] || continue; ROW="$ROW"$'\t'"${ML[$i]}"; i=$((i+1)); done
   printf '%s\n' "$ROW" > "$OUT/rows/$2"
@@ -296,7 +305,7 @@ wait
 cat "$OUT"/rows/* > "$R"
 
 TOTAL=$((N*REPEAT))
-if [ -n "${ACC_CASES:-}" ]; then DEST="$OUT/partial-results.md"; else DEST=accuracy/RESULTS.md; fi
+if [ -n "${ACC_CASES:-}" ] || [ "${ACC_SAVE:-1}" = 0 ]; then DEST="$OUT/partial-results.md"; else DEST=accuracy/RESULTS.md; fi
 ERRFILE="$OUT/errors.txt"
 REUSED_NOTE=""
 if [ -s "$OUT/reused.txt" ]; then
@@ -317,4 +326,5 @@ if [ -s "$OUT/times.tsv" ]; then
 fi
 echo "== the whole run took $(( (SECONDS + 59) / 60 )) min"
 echo "logs saved in $OUT; table written to $DEST"
-if [ -z "${ACC_CASES:-}" ]; then echo "full run: to publish this scorecard, run: make commit-results   (it refuses a scorecard with failed cells)"; fi
+echo "tool output of every case kept in $OUT/evidence (next, for a free second opinion test: make laya-probe)"
+if [ -z "${ACC_CASES:-}" ] && [ "${ACC_SAVE:-1}" != 0 ]; then echo "full run: to publish this scorecard, run: make commit-results   (it refuses a scorecard with failed cells)"; fi

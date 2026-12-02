@@ -25,6 +25,7 @@ type ProducerAgent struct {
 	repoDir        string
 	createBranch   bool
 	onFinish       func(string)
+	onEvidence     func(id string, evidence []protocol.FetchResponsePayload)
 	onResult       func(Result)
 	fetcher        *FetcherAgent
 	mu             sync.Mutex

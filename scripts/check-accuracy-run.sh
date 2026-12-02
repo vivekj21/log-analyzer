@@ -9,6 +9,7 @@
 #  (7) answers are kept per version of the Go code (also in a real git checkout: scripts and docs may change, the Go code may not): a second run asks only for what is missing, and a failed run is never kept;
 #  (9) ACC_PARALLEL gives the same table as a serial run, really runs cases at the same time, and the timing lines are printed;
 #  (10) a gateway timeout (504, followed by an "Agent shutting down" line) is labelled timeout; a refused key stops a model after 3 failures in a row, any other failure only after 6;
+#  (11) the rule-based run keeps its tool output and the case labels (and only that run does), and a repeated run never meets old files;
 #  (5) ACC_VALIDATE_ONLY=1 checks the faults without calling any model and fails if one is not visible.
 set -eu
 cd "$(dirname "$0")/.."
@@ -33,10 +34,11 @@ cat > "$T/bin/go" <<'GO'
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 cat > "$out" <<'A'
 #!/bin/bash
-prov=""; repo=""; dry=0; ns=""; all="$*"
-while [ $# -gt 0 ]; do case "$1" in --provider) prov=$2;; --git-repo) repo=$2;; --dry-run) dry=1;; --namespace) ns=$2;; esac; shift; done
+prov=""; repo=""; dry=0; ns=""; ev=""; all="$*"
+while [ $# -gt 0 ]; do case "$1" in --provider) prov=$2;; --git-repo) repo=$2;; --dry-run) dry=1;; --namespace) ns=$2;; --save-tool-output) ev=$2;; esac; shift; done
 [ $dry = 1 ] && exit 0
 echo "$all" >> "$CALLS"
+if [ -n "$ev" ]; then [ -d "$ev" ] && [ -n "$(ls -A "$ev")" ] && { echo "already has files" >&2; exit 2; }; mkdir -p "$ev"; echo "NAME READY" > "$ev/01-list_pods.txt"; fi
 net="Investigation Failed: [MODEL_ERROR] Post https://x/v1:generateContent: dial tcp: lookup x: no such host"
 case "$prov" in
   openai) echo "429 rate limit: tokens per day exceeded" >&2; exit 1;;
@@ -180,4 +182,31 @@ run env ACC_CASES="a1" ACC_REPEAT=8 ACC_MODELS="bm|boom|m|http://x|FAKE_KEY" > "
 [ "$(grep -c -- '--provider boom' "$CALLS")" = 6 ] || { grep -c -- '--provider boom' "$CALLS"; fail "a failure of reason other must stop the model after 6 calls, not 3"; }
 grep -q 'skipped (6 failures in a row' "$(ls -td "$T"/logs/*/ | head -1)errors.txt" || fail "skip message does not give the threshold"
 
-echo "check-accuracy-run: OK (logs kept, failure reasons, network retry, answers kept per version of the code, parallel cases and timing, failing model skipped, invisible faults not scored, sets and service flag, explanation checks, validate-only)"
+# (11) the rule-based run keeps its tool output and the labels beside it; a model run does not get the flag; a repeated run works
+: > "$CALLS"
+run env GEMINI_API_KEY= ACC_CASES="a1 a3" ACC_REPEAT=2 > "$T/o11.txt" 2>&1 || { tail -20 "$T/o11.txt"; fail "a run without any model failed"; }
+L11=$(ls -td "$T"/logs/*/ | head -1)
+for c in a1 a3; do
+  [ -s "${L11}evidence/$c/01-list_pods.txt" ] || fail "the tool output of $c was not kept"
+  [ "$(cat "${L11}evidence/$c/truth.txt")" = OOM_KILLED ] || fail "truth.txt of $c is wrong"
+  [ "$(cat "${L11}evidence/$c/symptom.txt")" = "test symptom" ] || fail "symptom.txt of $c is wrong"
+  [ "$(cat "${L11}evidence/$c/rules.txt")" = OOM_KILLED ] || fail "rules.txt of $c is wrong"
+done
+[ "$(cat "${L11}evidence/a1/set.txt")" = dev ] && [ "$(cat "${L11}evidence/a3/set.txt")" = heldout ] || fail "set.txt is wrong"
+[ "$(grep -c -- '--save-tool-output' "$CALLS")" = 4 ] || { cat "$CALLS"; fail "expected the flag on the 4 rule-based runs (2 cases x 2 runs): a repeat must empty the folder first"; }
+grep -q "already has files" "${L11}"*.log 2>/dev/null && fail "a repeated run met the files of the run before"
+grep -q "tool output of every case kept in" "$T/o11.txt" || fail "the run does not say where the tool output is"
+: > "$CALLS"
+run env ACC_CASES="a1" ACC_MODELS="fake|openai|m|http://x|FAKE_KEY" > "$T/o11b.txt" 2>&1 || fail "a run with a model failed"
+grep -- '--provider openai' "$CALLS" | grep -q -- '--save-tool-output' && fail "a model run must not be given --save-tool-output"
+grep -- '--llm heuristic' "$CALLS" | grep -q -- '--save-tool-output' || fail "the rule-based run must be given --save-tool-output"
+
+# ACC_SAVE=0: a full run with no model leaves accuracy/RESULTS.md exactly as it was
+before=$(sha1sum accuracy/RESULTS.md 2>/dev/null | cut -c1-40)
+mkdir "$T/cases2"; cp "$T/cases/a1.yaml" "$T/cases2/"   # every case visible, so the run counts as a full one
+run env GEMINI_API_KEY= ACC_SAVE=0 ACC_CASES_DIR="$T/cases2" > "$T/o12.txt" 2>&1 || { tail -20 "$T/o12.txt"; fail "a full run with ACC_SAVE=0 failed"; }
+[ "$(sha1sum accuracy/RESULTS.md 2>/dev/null | cut -c1-40)" = "$before" ] || fail "ACC_SAVE=0 changed accuracy/RESULTS.md"
+[ -s "$(ls -td "$T"/logs/*/ | head -1)partial-results.md" ] || fail "ACC_SAVE=0 did not write the table into the run folder"
+grep -q "to publish this scorecard" "$T/o12.txt" && fail "ACC_SAVE=0 must not suggest publishing the scorecard"
+
+echo "check-accuracy-run: OK (logs kept, failure reasons, network retry, answers kept per version of the code, parallel cases and timing, failing model skipped, invisible faults not scored, sets and service flag, explanation checks, validate-only, tool output kept for the rule-based run)"

@@ -220,6 +220,13 @@ func (inv *Investigation) AddEvidence(e FetchResponsePayload) {
 	inv.Evidence = append(inv.Evidence, e)
 }
 
+// EvidenceSnapshot returns a copy of the evidence collected so far, in the order it arrived.
+func (inv *Investigation) EvidenceSnapshot() []FetchResponsePayload {
+	inv.mu.RLock()
+	defer inv.mu.RUnlock()
+	return append([]FetchResponsePayload(nil), inv.Evidence...)
+}
+
 func (inv *Investigation) AddAnalysis(a AnalyzeResponsePayload) {
 	inv.mu.Lock()
 	defer inv.mu.Unlock()

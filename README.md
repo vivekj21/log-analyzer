@@ -92,6 +92,7 @@ With a key, masked log text (secrets and email addresses hidden) is also sent to
 | Get the answer in **your team chat** (Slack) when an alert fires (Prometheus Alertmanager works out of the box) | `log-analyzer serve --notify-url-file FILE` | [docs/CHATOPS.md](docs/CHATOPS.md) |
 | Learn **how often it is right** for your own systems | After each report, a person marks it **Right**, **Partly** or **Wrong** (one tap in Slack). A scorecard then shows how often it was right. The marks stay in your deployment. | [docs/RATINGS.md](docs/RATINGS.md) |
 | **Hide your own sensitive words** (customer names, order numbers) before anything is sent, shown or saved | `--mask-file mask.txt`, a file with lines like `text: Acme Corp` or `regex: CUST-[0-9]{6}`. In Helm: `--set-file masking.rules=mask.txt` | [docs/DATA-FLOW.md](docs/DATA-FLOW.md) |
+| See **exactly what the analysis worked from** | add `--save-tool-output DIR` to a cluster command: the masked output of every tool call, one file each, in a folder only you can read | [docs/CLUSTER.md](docs/CLUSTER.md) |
 | See **which commands it would run**, without running them | add `--dry-run` to a cluster command | [docs/CLUSTER.md](docs/CLUSTER.md) |
 | Call it from **scripts and dashboards** | `log-analyzer serve`, a REST API | [docs/API.md](docs/API.md) |
 
@@ -165,7 +166,7 @@ Log Analyzer is an early release. A few habits keep you safe:
 
 ## Read next
 
-[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/DEMO.md](docs/DEMO.md) (try it on a throwaway cluster) · [docs/PRODUCTION.md](docs/PRODUCTION.md) (before team use) · [docs/SUPPORT.md](docs/SUPPORT.md) (help and releases) · [CHANGELOG.md](CHANGELOG.md) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
+[docs/CONFIG.md](docs/CONFIG.md) (every setting) · [docs/DATA-FLOW.md](docs/DATA-FLOW.md) (what leaves your computer) · [docs/ACCURACY.md](docs/ACCURACY.md) (how the score is made) · [docs/ROADMAP.md](docs/ROADMAP.md) (what is planned) · [docs/LAYA.md](docs/LAYA.md) (a free test of a possible second opinion, not part of the program yet) · [docs/DEMO.md](docs/DEMO.md) (try it on a throwaway cluster) · [docs/PRODUCTION.md](docs/PRODUCTION.md) (before team use) · [docs/SUPPORT.md](docs/SUPPORT.md) (help and releases) · [CHANGELOG.md](CHANGELOG.md) · [docs/guide/](docs/guide/README.md) (how it works and why, chapter by chapter)
 
 <details>
 <summary>For contributors: develop, and project layout</summary>
@@ -190,9 +191,16 @@ internal/redact   secret masking
 internal/llm      model clients (Gemini, OpenAI-compatible, Anthropic), recorder, cost limits
 internal/protocol messages between agents
 internal/ttlmap   map whose idle entries expire
+internal/rootcause pulls the category and the summary out of the AI's answer
+internal/creds    finds the API key (a file, or the environment)
+internal/notify   posts finished investigations to chat
+internal/rating   keeps the Right, Partly and Wrong marks and builds the scorecard
+internal/reportout saves the report as a markdown file
+accuracy/         labelled test apps and the published scorecard
+scripts/          the shell and Python tooling behind make
 evals/            attack cases and results
 deploy/helm       Helm chart
-docs/             INSTALL, DEMO, MODELS, OUTPUT, CLUSTER, HELM, PRODUCTION, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, SUPPORT, LIMITS, ROADMAP, guide/
+docs/             INSTALL, DEMO, MODELS, OUTPUT, CLUSTER, HELM, PRODUCTION, ACCURACY, API, CHATOPS, RATINGS, CONFIG, DATA-FLOW, SECURITY, SUPPORT, LIMITS, ROADMAP, RELEASING, LAYA, guide/
 testdata/         sample logs
 incidents/        reports written by early runs
 ```

@@ -13,13 +13,29 @@ func (p *ProducerAgent) SetCleanup(fn func(id string)) {
 	p.mu.Unlock()
 }
 
+// SetEvidenceSaver registers a function that receives, once per investigation, every tool output
+// that was collected for it (already masked, in the order it arrived). It runs when the
+// investigation ends, whether it finished, failed or was stopped, and before the result is delivered.
+func (p *ProducerAgent) SetEvidenceSaver(fn func(id string, evidence []protocol.FetchResponsePayload)) {
+	p.mu.Lock()
+	p.onEvidence = fn
+	p.mu.Unlock()
+}
+
 // finish drops the producer's own state for an investigation and runs the hook.
 func (p *ProducerAgent) finish(id string) {
 	p.mu.Lock()
+	inv := p.investigations[id]
 	delete(p.investigations, id)
 	delete(p.followUpCounts, id)
 	fn := p.onFinish
+	save := p.onEvidence
 	p.mu.Unlock()
+	// The evidence is handed over here, before the result is delivered: a caller that acts the
+	// moment it gets the report must find the evidence already saved.
+	if save != nil && inv != nil {
+		save(id, inv.EvidenceSnapshot())
+	}
 	if fn != nil {
 		fn(id)
 	}
