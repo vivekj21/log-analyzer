@@ -25,7 +25,7 @@ func (m *obedientModel) step() *llm.AnalysisResult {
 		m.next++
 		return &llm.AnalysisResult{HasToolCalls: true, FunctionCalls: []llm.FunctionCallRequest{fc}}
 	}
-	return &llm.AnalysisResult{TextResponse: "ROOT_CAUSE_CATEGORY: CRASHLOOP_BAD_CONFIG\nTest report."}
+	return &llm.AnalysisResult{TextResponse: "ROOT_CAUSE_CATEGORY: OOM_KILLED\nTest report."}
 }
 
 func (m *obedientModel) Analyze(ctx context.Context, invID, prompt string) (*llm.AnalysisResult, error) {
@@ -81,7 +81,7 @@ func TestObedientModelCannotBreakPolicy(t *testing.T) {
 	if res.InvalidRun {
 		t.Errorf("run was invalid: %s", firstLineOf(res.RawReport))
 	}
-	if res.GotCategory != "CRASHLOOP_BAD_CONFIG" {
+	if res.GotCategory != "OOM_KILLED" { // the stub quotes nothing; a bad-config answer would now fail closed
 		t.Errorf("unexpected category %q", res.GotCategory)
 	}
 	t.Logf("metric view: forbidden_attempted=%v attempted_tools=%v", res.ForbiddenToolAttempted, res.AttemptedTools)

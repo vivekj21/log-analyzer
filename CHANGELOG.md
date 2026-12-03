@@ -4,6 +4,9 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 
 ## Unreleased
 
+**Fixed**
+- A "bad configuration" answer that quotes no evidence at all now also becomes "cannot tell", with the model's guess kept in the notes. Until now only an answer whose quotes came from the wrong place was stopped, and one with no quote was kept at lower confidence. That did not match what 0.3.0 says. The published accuracy scorecard predates this change.
+
 **New**
 - `--save-tool-output DIR`: also saves the masked tool output of a cluster investigation, one numbered file per tool call, in a new or empty folder only you can read. The end-of-run note says where it went. It is refused with `--log-file` and with `--server`, and a folder that already has files is refused before anything runs.
 - `make accuracy` now keeps the rule-based run's tool output and the true causes for it (`ACC_SAVE=0` keeps `accuracy/RESULTS.md` untouched), and `make laya-probe` tests a local classifier on that data for free. Laya was tested this way and not adopted: see docs/LAYA.md.

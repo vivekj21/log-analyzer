@@ -382,13 +382,14 @@ var needsAppOutput = map[string]string{
 	llm.CategoryCrashLoopBadConfig: "get_pod_logs",
 }
 
-// applySupport turns a diagnosis into "cannot tell" when its verified evidence does not come from the
-// output that would show the cause. The model's own guess is kept in the report, never hidden. It
-// applies only when lines were quoted and some were verified: no quotes at all is handled by applyCheck
-// (confidence lowered), and quotes that do not exist already made the answer untrusted.
+// applySupport turns a diagnosis into "cannot tell" unless it quotes at least one verified line from the
+// output that would show the cause. The model's own guess is kept in the report, never hidden. Three
+// cases end here: the quoted lines that were found come from somewhere else; no line was quoted at all
+// (nothing can be shown, so nothing is claimed); or the quoted lines do not exist, which applyCheck has
+// already turned into "cannot tell" before this runs.
 func (r *Report) applySupport(outputs []Output) {
 	tool, ok := needsAppOutput[r.Category]
-	if !ok || r.EvidenceCheck.Verified == 0 {
+	if !ok {
 		return
 	}
 	for _, e := range r.Evidence {
@@ -397,12 +398,18 @@ func (r *Report) applySupport(outputs []Output) {
 		}
 	}
 	r.ModelClaim = &Claim{Category: r.Category, Confidence: r.Confidence, Summary: r.Summary}
-	r.Notes = append(r.Notes, "The model said "+r.Category+", but none of the evidence it quoted comes from the application's own output ("+tool+"). "+
-		"That output is where this kind of cause shows up, so the answer is a guess, not a finding. If the application prints nothing before it stops, the cluster cannot show why.")
-	r.EvidenceCheck.Result = "unsupported"
+	if r.EvidenceCheck.Quoted == 0 {
+		r.Notes = append(r.Notes, "The model said "+r.Category+", but it quoted no evidence at all. This kind of cause shows up in the application's own output ("+tool+"), "+
+			"so without a quoted line from there the answer is a guess, not a finding.")
+		r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and the model quoted nothing from there."
+	} else {
+		r.Notes = append(r.Notes, "The model said "+r.Category+", but none of the evidence it quoted comes from the application's own output ("+tool+"). "+
+			"That output is where this kind of cause shows up, so the answer is a guess, not a finding. If the application prints nothing before it stops, the cluster cannot show why.")
+		r.EvidenceCheck.Result = "unsupported"
+		r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and nothing the model quoted comes from there."
+	}
 	r.Category = llm.CategoryCannotDetermine
 	r.Confidence = "LOW"
-	r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and nothing the model quoted comes from there."
 }
 
 func (r *Report) applyCheck() {
@@ -412,6 +419,9 @@ func (r *Report) applyCheck() {
 		c.Result = "not_needed"
 	case c.Quoted == 0:
 		c.Result = "unquoted"
+		if _, needs := needsAppOutput[r.Category]; needs {
+			return // applySupport turns this into "cannot tell": there is nothing to lower
+		}
 		r.Confidence = lower(r.Confidence)
 		r.Notes = append(r.Notes, "The model quoted no evidence lines, so nothing could be checked against the tool output. Confidence was lowered one level.")
 	case c.Verified == c.Quoted:
