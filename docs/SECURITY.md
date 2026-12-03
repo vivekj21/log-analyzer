@@ -22,7 +22,7 @@ commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
 4. **Policy:** namespace must match the investigation, sensitive tools (such as
    get_configmap) are denied by default, 12 calls per investigation, identical
    repeated calls rejected. Rejections return "DENIED: <reason>" to the model.
-5. **Execution:** no shell, direct process start, 30s timeout, output capped at 1 MiB.
+5. **Execution:** no shell, direct process start, 30s timeout, output capped at 1 MiB (the start and the end are kept, the middle is cut and marked).
 6. **Redaction:** secrets and email addresses are masked before evidence is stored (cluster mode)
    and before a log file is read in (log-file mode), so the model, the report and Git only see
    `[REDACTED]`. `make ci` checks log-file mode end to end. See docs/DATA-FLOW.md.

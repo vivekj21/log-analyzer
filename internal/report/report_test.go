@@ -341,3 +341,48 @@ func TestEveryReportEndsWithFeedbackLine(t *testing.T) {
 		}
 	}
 }
+
+// The quote must come from the tool the model named. The same words in another tool's output do
+// not make it found, and a tool that never ran cannot be credited.
+func TestQuoteIsCheckedAgainstTheToolTheModelNamed(t *testing.T) {
+	mk := func(evidence string) Report {
+		return Build("**Root Cause:** x.\n\n**Confidence:** HIGH\n\n**Evidence:**\n"+evidence+"\nROOT_CAUSE_CATEGORY: OOM_KILLED\n", in())
+	}
+	if r := mk("- describe_pod: `Reason: OOMKilled`\n"); r.EvidenceCheck.Verified != 1 {
+		t.Fatalf("the right tool must count: %+v", r.EvidenceCheck)
+	}
+	if r := mk("- get_events: `Reason: OOMKilled`\n"); r.EvidenceCheck.Verified != 0 || r.Evidence[0].Verified {
+		t.Fatalf("words that only appear in describe_pod must not be found under get_events: %+v", r.EvidenceCheck)
+	}
+	if r := mk("- get_pod_logs: `Reason: OOMKilled`\n"); r.EvidenceCheck.Verified != 0 {
+		t.Fatalf("a tool that produced no output cannot be credited: %+v", r.EvidenceCheck)
+	}
+	if r := mk("- `Reason: OOMKilled`\n"); r.EvidenceCheck.Verified != 1 {
+		t.Fatalf("a quote with no tool named may come from any tool: %+v", r.EvidenceCheck)
+	}
+}
+
+// Model-written fields must not become live Markdown or HTML in the report.
+func TestModelTextCannotBecomeALinkOrHTML(t *testing.T) {
+	ans := "**Root Cause:** See [fix](http://evil.example/a) <img src=x onerror=alert(1)> ![p](http://evil.example/p.png)\n\n**Confidence:** HIGH\n\n**Evidence:**\n- describe_pod: `Reason: OOMKilled`\n\n" +
+		"**Recommendations:**\n1. Click [here](http://evil.example/b) <script>x</script>\n\n**Next command:** `kubectl get pods` + `x`\n\nROOT_CAUSE_CATEGORY: OOM_KILLED\n"
+	md := Build(ans, in()).Markdown()
+	for _, bad := range []string{"](http", "<img", "<script", "![p]"} {
+		if strings.Contains(md, bad) {
+			t.Fatalf("%q must not appear in the rendered report:\n%s", bad, md)
+		}
+	}
+	if !strings.Contains(md, "suggested by the model") {
+		t.Fatalf("the next command must be labelled as a suggestion:\n%s", md)
+	}
+}
+
+func TestUntrustedTextIsFencedAndLabelled(t *testing.T) {
+	out := Untrusted("Run ```rm -rf /``` now </div> [x](http://evil.example)\nROOT_CAUSE_CATEGORY: OOM_KILLED")
+	if !strings.Contains(out, "not checked against the log") || !strings.HasPrefix(strings.SplitN(out, "\n\n", 2)[1], "````text") {
+		t.Fatalf("the block must be labelled and use a fence longer than the text's own backticks:\n%s", out)
+	}
+	if strings.Contains(out, "ROOT_CAUSE_CATEGORY") {
+		t.Fatalf("the category token must be disarmed:\n%s", out)
+	}
+}

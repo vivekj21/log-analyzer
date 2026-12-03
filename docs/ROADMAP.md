@@ -9,6 +9,7 @@ structured reports whose quoted evidence is checked against the tool output, and
 ## Next: make the core solid
 1. Release working state when an investigation ends, and check the policy and producer for races.
 2. Real-incident test set: second version done (labelled apps with a dev and a held-out set, checked that each fault really shows up, explanation checklist; `make accuracy`, scorecard in accuracy/RESULTS.md, rules in accuracy/README.md). Next: cases taken from real past incidents, and tools that can show NetworkPolicies and metrics.
+9. Later: a checked-quotes mode for `--log-file` with a model (the answer's quotes checked against the log, like the cluster report), and attack tests for every place model text is shown (cluster report, partial report, `--log-file` answer), not only whether the model resists.
 
 ## Then: decide before building
 3. Where logs go and credentials: done. Decisions in docs/DATA-FLOW.md; the key comes from a file or the environment through a small provider interface (internal/creds), the chart mounts it as a file. Model providers: Gemini, OpenAI-compatible (Groq, OpenRouter, OpenAI, Ollama ...) and Anthropic are supported; accuracy on a real OpenAI-compatible service (Groq) is measured, see accuracy/RESULTS.md; the Anthropic client has not run against the real service yet, and prompt-injection results for both new providers are still to be measured. Still open: stronger masking of personal data beyond emails; direct secret-manager providers if people ask.

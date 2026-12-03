@@ -53,15 +53,22 @@ func buildGitRequest(inv *protocol.Investigation, rootCause, raw, report, repoDi
 	return req
 }
 
-// filterEventsForService keeps the header and only the event lines that mention the service.
-func filterEventsForService(out, svc string) string {
+// filterEventsForService keeps the header and only the event lines that mention the service or one
+// of the pods its selector matched (an event names the pod, not the service).
+func filterEventsForService(out, svc string, pods []string) string {
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	if svc == "" || len(lines) < 2 {
 		return out
 	}
 	kept := []string{lines[0]}
 	for _, l := range lines[1:] {
-		if strings.Contains(l, svc) {
+		keep := strings.Contains(l, svc)
+		for _, p := range pods {
+			if !keep && p != "" && strings.Contains(l, p) {
+				keep = true
+			}
+		}
+		if keep {
 			kept = append(kept, l)
 		}
 	}

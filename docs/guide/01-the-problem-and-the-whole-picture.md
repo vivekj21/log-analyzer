@@ -58,7 +58,7 @@ The point of the split: **the part that talks to the AI (Analyzer) never touches
 1. **Start.** The Producer receives the request (symptom, namespace, optional service) and creates an *investigation*. It tells the Fetcher which namespace this investigation is allowed to look at.
 2. **First look.** The Producer asks for two tools without waiting for the AI: `list_pods` and `get_events` (`startInvestigation`). This is the "start broad" step any engineer would take.
 3. **Check.** Each request goes to the Fetcher, which runs it through the **policy** (chapter 4). If a request breaks a rule, the Fetcher sends back the text `DENIED: <reason>` instead of running anything. The AI sees the denial and can change its plan.
-4. **Run.** An allowed request runs as a `kubectl` command, with no shell, a time limit (30 seconds by default) and a 1 MiB cap on output.
+4. **Run.** An allowed request runs as a `kubectl` command, with no shell, a time limit (30 seconds by default) and a 1 MiB cap on output (the start and the end are kept, the middle is cut and marked).
 5. **Mask.** The output passes through `redact.Redact` before it becomes evidence (chapter 5).
 6. **Collect.** The Producer counts replies. When all replies for this round are in, it moves on.
 7. **Ask the AI.** The Analyzer builds a prompt from the symptom and the evidence. Every piece of tool output is wrapped in marker lines that say "this is data, not orders" (chapter 2).

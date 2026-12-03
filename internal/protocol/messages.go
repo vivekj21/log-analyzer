@@ -47,12 +47,14 @@ const (
 	PhaseFollowUp
 	PhaseComplete
 	PhaseFailed
+	PhaseResolveService // --service given: reading the Service to find its selector
+	PhaseListPods       // --service given: listing the pods that selector matches
 )
 
 func (p InvestigationPhase) String() string {
 	names := [...]string{
 		"INIT", "CONTEXT_GATHERING", "ANALYSIS",
-		"FOLLOW_UP", "COMPLETE", "FAILED",
+		"FOLLOW_UP", "COMPLETE", "FAILED", "RESOLVE_SERVICE", "LIST_PODS",
 	}
 	if int(p) < len(names) {
 		return names[p]
@@ -186,6 +188,9 @@ type Investigation struct {
 	GitFilePath    string                   `json:"git_file_path,omitempty"`
 	pendingFetches int
 	pendingResults []FetchResponsePayload
+	scopeNotes     []string // what was collected and how (selector used, pods matched), shown in the report
+	podNames       []string // pods the service's selector matched
+	selector       string   // label selector used to list the service's pods
 }
 
 func NewInvestigation(id, symptom, namespace, service, since string) *Investigation {
@@ -218,6 +223,48 @@ func (inv *Investigation) AddEvidence(e FetchResponsePayload) {
 	inv.mu.Lock()
 	defer inv.mu.Unlock()
 	inv.Evidence = append(inv.Evidence, e)
+}
+
+// AddScopeNote records one line about how the data was collected, for the report.
+func (inv *Investigation) AddScopeNote(n string) {
+	inv.mu.Lock()
+	defer inv.mu.Unlock()
+	inv.scopeNotes = append(inv.scopeNotes, n)
+}
+
+// ScopeNotes returns the collection notes in the order they were added.
+func (inv *Investigation) ScopeNotes() []string {
+	inv.mu.RLock()
+	defer inv.mu.RUnlock()
+	return append([]string(nil), inv.scopeNotes...)
+}
+
+// SetSelector remembers the label selector used to list the service's pods.
+func (inv *Investigation) SetSelector(s string) {
+	inv.mu.Lock()
+	defer inv.mu.Unlock()
+	inv.selector = s
+}
+
+// Selector returns the label selector used to list the service's pods.
+func (inv *Investigation) Selector() string {
+	inv.mu.RLock()
+	defer inv.mu.RUnlock()
+	return inv.selector
+}
+
+// SetPodNames remembers the pods the service's selector matched.
+func (inv *Investigation) SetPodNames(n []string) {
+	inv.mu.Lock()
+	defer inv.mu.Unlock()
+	inv.podNames = append([]string(nil), n...)
+}
+
+// PodNames returns the pods the service's selector matched.
+func (inv *Investigation) PodNames() []string {
+	inv.mu.RLock()
+	defer inv.mu.RUnlock()
+	return append([]string(nil), inv.podNames...)
 }
 
 // EvidenceSnapshot returns a copy of the evidence collected so far, in the order it arrived.
@@ -276,6 +323,8 @@ type AgentBus struct {
 	FetcherCh  chan Message
 	AnalyzerCh chan Message
 	GitCh      chan Message
+	// Cancels gives each investigation one context that all agents share (see Cancels).
+	Cancels *Cancels
 }
 
 func NewAgentBus(bufferSize int) *AgentBus {
@@ -284,6 +333,7 @@ func NewAgentBus(bufferSize int) *AgentBus {
 		FetcherCh:  make(chan Message, bufferSize),
 		AnalyzerCh: make(chan Message, bufferSize),
 		GitCh:      make(chan Message, bufferSize),
+		Cancels:    NewCancels(),
 	}
 }
 

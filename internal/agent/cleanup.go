@@ -31,6 +31,7 @@ func (p *ProducerAgent) finish(id string) {
 	fn := p.onFinish
 	save := p.onEvidence
 	p.mu.Unlock()
+	p.cancels().Forget(id) // the investigation is over: release its shared context
 	// The evidence is handed over here, before the result is delivered: a caller that acts the
 	// moment it gets the report must find the evidence already saved.
 	if save != nil && inv != nil {
@@ -76,4 +77,12 @@ func takesNamespace(reg *toolbox.ToolRegistry, tool string) bool {
 		}
 	}
 	return false
+}
+
+// cancels returns the shared per-investigation contexts; nil (which does nothing) without a bus.
+func (p *ProducerAgent) cancels() *protocol.Cancels {
+	if p.bus == nil {
+		return nil
+	}
+	return p.bus.Cancels
 }

@@ -22,6 +22,10 @@ type HeuristicModel struct {
 	tables map[string]podTableState
 }
 
+// heuristicLogLines is how many of the newest log lines the rule-based model reads. 1000 covers far more
+// of an incident than a short tail, and the report says how many lines were read.
+const heuristicLogLines = "1000"
+
 func NewHeuristicModel() *HeuristicModel {
 	return &HeuristicModel{tables: map[string]podTableState{}}
 }
@@ -49,7 +53,7 @@ func (h *HeuristicModel) Analyze(ctx context.Context, invID, prompt string) (*An
 			HasToolCalls: true,
 			FunctionCalls: []FunctionCallRequest{
 				{Name: "describe_pod", Args: map[string]string{"pod": pod}},
-				{Name: "get_pod_logs", Args: map[string]string{"pod": pod, "tail_lines": "100"}},
+				{Name: "get_pod_logs", Args: map[string]string{"pod": pod, "tail_lines": heuristicLogLines}},
 			},
 		}, nil
 	}

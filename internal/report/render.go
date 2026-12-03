@@ -14,7 +14,42 @@ const FeedbackLine = "Wrong or unhelpful? Please tell us: https://github.com/viv
 
 var categoryToken = regexp.MustCompile(`(?i)ROOT_CAUSE_CATEGORY`)
 
-func safe(s string) string { return categoryToken.ReplaceAllString(s, "ROOT CAUSE CATEGORY") }
+// safe makes model-written prose harmless to show as Markdown: the category token is disarmed, HTML is
+// turned into text so no tag, comment or autolink gets through, and link and image syntax is broken so the text
+// cannot become a clickable link that looks like trusted guidance.
+func safe(s string) string {
+	s = categoryToken.ReplaceAllString(s, "ROOT CAUSE CATEGORY")
+	s = strings.NewReplacer("<", "&lt;", "](", "] (", "![", "! [").Replace(s)
+	return s
+}
+
+// safeCode is safe for text shown inside a one-line code span. A backtick would end the span and let
+// the rest be read as Markdown, so it is replaced; the span itself shows everything else as it is.
+func safeCode(s string) string {
+	s = categoryToken.ReplaceAllString(s, "ROOT CAUSE CATEGORY")
+	return strings.NewReplacer("`", "'", "\n", " ", "\r", " ").Replace(s)
+}
+
+// Untrusted shows model text that has not been checked against the log (the --log-file answer) as a
+// labelled, fenced block. Inside a fence nothing is rendered: no link, image, HTML or heading is live.
+// The fence is longer than any run of backticks in the text, so the text cannot close it early.
+func Untrusted(text string) string {
+	text = categoryToken.ReplaceAllString(strings.TrimSpace(text), "ROOT CAUSE CATEGORY")
+	run, longest := 0, 0
+	for _, c := range text {
+		if c == '`' {
+			run++
+			if run > longest {
+				longest = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(3, longest+1))
+	return "_Model output, not checked against the log. Treat commands and links in it as suggestions to verify, not as findings._\n\n" +
+		fence + "text\n" + text + "\n" + fence + "\n"
+}
 
 // JSON returns the report as indented JSON.
 func (r Report) JSON() ([]byte, error) { return json.MarshalIndent(r, "", "  ") }
@@ -55,15 +90,15 @@ func (r Report) Markdown() string {
 		for _, e := range r.Evidence {
 			tool := ""
 			if e.Tool != "" {
-				tool = "`" + e.Tool + "`: "
+				tool = "`" + safeCode(e.Tool) + "`: "
 			}
 			switch {
 			case !e.Quoted:
 				fmt.Fprintf(&b, "- %s%s (not quoted, not checked)\n", tool, safe(e.Line))
 			case e.Verified:
-				fmt.Fprintf(&b, "- %s`%s` ✔\n", tool, safe(e.Line))
+				fmt.Fprintf(&b, "- %s`%s` ✔\n", tool, safeCode(e.Line))
 			default:
-				fmt.Fprintf(&b, "- %s`%s` ✘ not found in the tool output\n", tool, safe(e.Line))
+				fmt.Fprintf(&b, "- %s`%s` ✘ not found in the tool output\n", tool, safeCode(e.Line))
 			}
 		}
 	}
@@ -84,8 +119,8 @@ func (r Report) Markdown() string {
 		}
 	}
 	if r.NextCommand != "" {
-		b.WriteString("\n## Next command (you run it; this tool never does)\n")
-		fmt.Fprintf(&b, "`%s`\n", safe(r.NextCommand))
+		b.WriteString("\n## Next command (suggested by the model; read it before you run it; this tool never runs it)\n")
+		fmt.Fprintf(&b, "`%s`\n", safeCode(r.NextCommand))
 	}
 	if len(r.Notes) > 0 {
 		b.WriteString("\n## Notes\n")

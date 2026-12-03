@@ -5,6 +5,14 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 ## Unreleased
 
 **Fixed**
+- A timed-out investigation (`serve` mode) now really stops. Before, the model request and the `kubectl` call it had started kept running on the server's own clock: money and time were still spent, and the next queued investigation waited behind it. Each investigation now has its own cancel signal that reaches the analyzer and the fetcher, and work still queued for a stopped investigation is dropped.
+- A quote the model credits to one tool (for example `get_events`) is now only counted as found if that tool printed it. The same words in another tool's output no longer count, and a tool that produced no output cannot be credited. The check is still "the quoted words are in the output": it does not show that the diagnosis follows from them.
+- `--service` now reads the Service and uses its own selector to find the pods. If there is no such Service it falls back to the label `app=<name>` and says in the report that this was a guess. The report always says how many pods matched, including none, and which logs were read (pod, how many lines). Events are kept when they name the service or one of its pods.
+- The built-in rules no longer call a log with no recognised problem a "Healthy Workload". The result is now "No Known Fault Found in the Data Collected", and it says that this is not proof of health.
+- The built-in rules no longer stop at the first very long line (over 64 KiB). Lines after it used to go unchecked while the result looked complete.
+- When a tool's output is too long, the start and the end are now kept and the middle is cut, with a note in the report. Before, only the first 1 MiB was kept, which for logs is the oldest part. The rule-based model now reads the last 1000 log lines of a pod, not 100.
+- Model-written text in a report can no longer become a live link, image or HTML tag, and the suggested next command is labelled as the model's suggestion. In `--log-file` mode the model's answer is shown in a labelled, fenced block ("not checked against the log"). A partial report (the model ran out of rounds) is built by the same safe renderer as a finished one, and the model's raw unfinished answers are no longer pasted into it.
+- A log file over 256 MiB given to `--log-file` is refused with a command to cut it down, instead of being read whole into memory.
 - A "bad configuration" answer that quotes no evidence at all now also becomes "cannot tell", with the model's guess kept in the notes. Until now only an answer whose quotes came from the wrong place was stopped, and one with no quote was kept at lower confidence. That did not match what 0.3.0 says. The published accuracy scorecard predates this change.
 
 **New**

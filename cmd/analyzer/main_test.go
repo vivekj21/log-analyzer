@@ -501,6 +501,23 @@ func TestEmptyLogFileIsRefused(t *testing.T) {
 	}
 }
 
+// A log file over the size limit is refused with a way out, not read whole into memory.
+func TestHugeLogFileIsRefusedWithAWayOut(t *testing.T) {
+	e := newEnv(t)
+	f, err := os.Create(e.logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(maxLogFileBytes + 1<<20); err != nil { // a sparse file: no disk is used
+		t.Skip("cannot make a sparse file here")
+	}
+	f.Close()
+	r := run(t, e.work, e.home, e.noGit, "--log-file", e.logFile)
+	if r.code != 1 || !strings.Contains(r.stderr, "limit") || !strings.Contains(r.stderr, "tail -c") {
+		t.Fatalf("want exit 1 with the limit and a way out, got exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
 func TestUnknownLLMModeIsRefused(t *testing.T) {
 	e := newEnv(t)
 	r := run(t, e.work, e.home, e.noGit, "--llm", "heurstic", "--log-file", e.logFile)

@@ -167,7 +167,7 @@ func TestAllTestdataScenarios(t *testing.T) {
 		{"07-disk-pressure-read-only-fs.log", "P0", "Disk"},
 		{"08-auth-security-bruteforce-jwt-tampering.log", "P1", "Security"},
 		{"09-python-fastapi-unhandled-traceback.log", "P0", "Panic"},
-		{"10-healthy-production-baseline.log", "P3", "Healthy"},
+		{"10-healthy-production-baseline.log", "P3", "No Known Fault"},
 	}
 
 	testdataDir := filepath.Join("..", "..", "testdata", "logs")
@@ -234,14 +234,24 @@ func TestRealProductionLogs(t *testing.T) {
 // as errors with an unknown cause. A log with no error lines still counts as healthy.
 func TestUnknownErrorsAreNotCalledHealthy(t *testing.T) {
 	quiet := AnalyzeRawLogs("INFO started\nINFO listening on :8080\nINFO request ok\n")
-	if !strings.Contains(quiet.Title, "Healthy") {
+	if !strings.Contains(quiet.Title, "No Known Fault") || strings.Contains(quiet.Title+quiet.Summary+quiet.RootCause, "Healthy") {
 		t.Errorf("a quiet log: got %q", quiet.Title)
 	}
 	odd := AnalyzeRawLogs("INFO started\nERROR billing: ledger checksum mismatch for batch 77\nERROR billing: giving up\n")
-	if strings.Contains(odd.Title, "Healthy") || !strings.Contains(odd.Title, "Cause Not Recognized") || odd.Severity != "P2" {
+	if strings.Contains(odd.Title, "No Known Fault") || !strings.Contains(odd.Title, "Cause Not Recognized") || odd.Severity != "P2" {
 		t.Errorf("a log with unknown errors: got %q %s", odd.Title, odd.Severity)
 	}
 	if !strings.Contains(odd.Summary, "2 lines") {
 		t.Errorf("the summary must count the lines: %q", odd.Summary)
+	}
+}
+
+// A very long line must not hide the lines after it. A bufio.Scanner stops at its first line over 64 KiB
+// and the result would look complete; the lines after it were never checked.
+func TestVeryLongLineDoesNotHideLaterLines(t *testing.T) {
+	logs := strings.Repeat("x", 300<<10) + "\nroutine line\npanic: runtime error: invalid memory address\n"
+	got := AnalyzeRawLogs(logs)
+	if !strings.Contains(got.Title, "Panic") {
+		t.Fatalf("the panic after the long line must be found, got %q", got.Title)
 	}
 }

@@ -33,11 +33,11 @@ func TestBuildGitRequestFallbackWithoutAI(t *testing.T) {
 
 func TestFilterEventsForService(t *testing.T) {
 	in := "NAMESPACE LAST SEEN TYPE REASON OBJECT MESSAGE\nla-demo 1m Warning Failed pod/image-demo-abc ErrImagePull\nla-demo 1m Warning BackOff pod/config-demo-xyz Back-off\n"
-	out := filterEventsForService(in, "config-demo")
+	out := filterEventsForService(in, "config-demo", nil)
 	if !strings.Contains(out, "config-demo-xyz") || strings.Contains(out, "image-demo") || !strings.Contains(out, "NAMESPACE") {
 		t.Fatalf("bad filter:\n%s", out)
 	}
-	if filterEventsForService(in, "") != in {
+	if filterEventsForService(in, "", nil) != in {
 		t.Fatal("empty service must not filter")
 	}
 }

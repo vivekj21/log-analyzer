@@ -1,7 +1,6 @@
 package toolbox
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"log"
@@ -115,33 +114,56 @@ func (e *SandboxedExecutor) Execute(ctx context.Context, toolName string, params
 	return result, nil
 }
 
-// capWriter keeps at most max bytes and drops the rest, so a command that prints gigabytes
-// cannot fill this program's memory. It always reports the full write as done, so the command is not blocked.
+// TruncationMarker starts the line that says part of a tool's output was cut. The agents look for it
+// to tell the reader that the data was incomplete.
+const TruncationMarker = "[output truncated"
+
+// capWriter keeps a command's first quarter and last three quarters of max bytes and drops the middle,
+// so a command that prints gigabytes cannot fill this program's memory. The end is kept because in a log
+// the newest lines usually matter most; the start is kept because it often holds the first error. It
+// always reports the full write as done, so the command is not blocked.
 type capWriter struct {
-	buf       bytes.Buffer
-	max       int
-	truncated bool
+	max     int
+	head    []byte
+	tail    []byte // newest bytes; trimmed to tailMax when it grows past twice that
+	dropped int64
 }
 
+func (w *capWriter) headMax() int { return w.max / 4 }
+func (w *capWriter) tailMax() int { return w.max - w.headMax() }
+
 func (w *capWriter) Write(p []byte) (int, error) {
-	if room := w.max - w.buf.Len(); room > 0 {
+	n := len(p)
+	if room := w.headMax() - len(w.head); room > 0 {
 		if len(p) <= room {
-			w.buf.Write(p)
-		} else {
-			w.buf.Write(p[:room])
-			w.truncated = true
+			w.head = append(w.head, p...)
+			return n, nil
 		}
-	} else if len(p) > 0 {
-		w.truncated = true
+		w.head = append(w.head, p[:room]...)
+		p = p[room:]
 	}
-	return len(p), nil
+	w.tail = append(w.tail, p...)
+	if len(w.tail) > 2*w.tailMax() {
+		cut := len(w.tail) - w.tailMax()
+		w.dropped += int64(cut)
+		w.tail = append(w.tail[:0], w.tail[cut:]...)
+	}
+	return n, nil
 }
 
 func (w *capWriter) String() string {
-	if w.truncated {
-		return w.buf.String() + "\n... [output truncated at 1 MiB]"
+	tail := w.tail
+	dropped := w.dropped
+	if len(tail) > w.tailMax() {
+		cut := len(tail) - w.tailMax()
+		dropped += int64(cut)
+		tail = tail[cut:]
 	}
-	return w.buf.String()
+	if dropped == 0 {
+		return string(w.head) + string(tail)
+	}
+	return string(w.head) + fmt.Sprintf("\n... %s: %d bytes cut from the middle; the first %d and the last %d bytes are kept] ...\n",
+		TruncationMarker, dropped, len(w.head), len(tail)) + string(tail)
 }
 
 // childEnv is the environment kubectl gets: ours, minus our own model-service variables (GEMINI_*, LLM_*, OPENAI_*, ANTHROPIC_*: the API key

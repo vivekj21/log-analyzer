@@ -78,6 +78,14 @@ func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message)
 		return
 	}
 
+	// One context per investigation: when it is stopped (timeout, error) the model request that
+	// is running is interrupted, and requests still queued for it are not worked on.
+	ctx = a.bus.Cancels.Context(ctx, msg.InvestigationID)
+	if ctx.Err() != nil {
+		log.Printf("[Analyzer] Skipping investigation %s: it was stopped", msg.InvestigationID)
+		return
+	}
+
 	token, err := a.tokenFor(msg.InvestigationID)
 	if err != nil {
 		a.sendError(msg.InvestigationID, "TOKEN_ERROR", err.Error())
@@ -92,6 +100,9 @@ func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message)
 		result, err = a.model.Analyze(ctx, msg.InvestigationID, prompt)
 	}
 
+	if ctx.Err() != nil {
+		return // stopped while the model was working; nobody is waiting for the answer
+	}
 	if err != nil {
 		a.sendError(msg.InvestigationID, "MODEL_ERROR", err.Error())
 		return

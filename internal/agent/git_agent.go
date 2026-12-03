@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"log"
@@ -137,8 +136,6 @@ type PersistResult struct {
 
 // AnalyzeRawLogs inspects a log string, extracts issues, error signatures, and deduces root causes.
 func AnalyzeRawLogs(rawLogs string) LogIssue {
-	scanner := bufio.NewScanner(strings.NewReader(rawLogs))
-
 	var (
 		signatures   []string
 		sampleLines  []string
@@ -168,8 +165,10 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 	clusterRegex := regexp.MustCompile(`(?i)(Connection broken for id|QuorumCnxManager|Send worker leaving thread|no quorum|split brain|leader election lost|Failed to connect to master)`)
 	cloudRegex := regexp.MustCompile(`(?i)(HTTP exception thrown: No instances found|Unknown base file|nova.virt.libvirt.imagecache)`)
 
-	for scanner.Scan() {
-		line := scanner.Text()
+	// Split by hand, not with bufio.Scanner: a Scanner silently stops at its first very long line (64 KiB
+	// by default) and everything after it would go unchecked while the result looked complete.
+	for _, line := range strings.Split(rawLogs, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 
 		if panicRegex.MatchString(line) {
 			panicFound = true
@@ -372,12 +371,12 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 		}
 	default:
 		issue.Severity = "P3"
-		issue.Title = "Healthy Workload: No Critical Incident Detected"
-		issue.Summary = "Routine operational traffic observed; no fatal or critical errors found."
-		issue.RootCause = "All monitored service transactions completed without unhandled exceptions or critical thresholds exceeded."
+		issue.Title = "No Known Fault Found in the Data Collected"
+		issue.Summary = "None of the built-in patterns matched and no line looks like an error. That does not show the workload is healthy: the rules only know a short list of faults, and the text may not cover the time of the problem."
+		issue.RootCause = "Not determined. No known fault pattern appears in the text that was checked."
 		issue.Recommendations = []string{
-			"Continue routine operational monitoring.",
-			"No immediate remediation required.",
+			"Check that the log covers the time when the problem happened.",
+			"Run again with an AI model for a deeper look: add --api-key-file key.txt (see docs/MODELS.md).",
 		}
 	}
 

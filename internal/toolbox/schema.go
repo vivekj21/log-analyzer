@@ -299,3 +299,9 @@ func (r *ToolRegistry) registerAllTools() {
 		},
 	}
 }
+
+// ValidSelector says whether s is a label selector the tools accept (same rule as the
+// label_selector parameter), so a selector read from the cluster can be checked before it is used.
+func ValidSelector(s string) bool {
+	return s != "" && len(s) <= 256 && selectorPattern.MatchString(s) && !containsShellMetachars(s)
+}

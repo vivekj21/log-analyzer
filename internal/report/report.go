@@ -252,8 +252,9 @@ func items(body []string) []string {
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
-// found says whether the quoted line appears in any tool output. Spaces and letter case do not
-// matter. A quote that ends in "..." is a cut-off line and must match the start of a real line.
+// found says whether the quoted text appears in any tool output. Spaces and letter case do not
+// matter, and a trailing "..." is ignored. This is a plain "the words are there" check: the quote
+// may be part of a longer line, and it does not show that the diagnosis follows from the quote.
 func found(quote string, outputs []Output) bool { return foundIn(quote, outputs, "") }
 
 // foundIn is found, limited to the output of one tool (or any tool when tool is "").
@@ -368,9 +369,25 @@ func evidenceFrom(text string, outputs []Output) []Evidence {
 	}
 	var out []Evidence
 	for _, s := range spans {
-		out = append(out, Evidence{Tool: tool, Line: s[1], Quoted: true, Verified: found(s[1], outputs)})
+		out = append(out, Evidence{Tool: tool, Line: s[1], Quoted: true, Verified: foundUnderTool(s[1], outputs, tool)})
 	}
 	return out
+}
+
+// foundUnderTool checks a quote against the tool the model named. A quote credited to get_events
+// is only found if get_events printed it; the same words in describe_pod do not count. A label that
+// looks like a tool name (it has an underscore) but names a tool that produced no output is not
+// found either. Any other label, or none, is not a tool claim, so the quote may be anywhere.
+func foundUnderTool(quote string, outputs []Output, tool string) bool {
+	if tool != "" {
+		if isToolName(tool, outputs) {
+			return foundIn(quote, outputs, tool)
+		}
+		if strings.Contains(tool, "_") {
+			return false
+		}
+	}
+	return found(quote, outputs)
 }
 
 // needsAppOutput lists causes that can only be seen in what the application itself printed, with the

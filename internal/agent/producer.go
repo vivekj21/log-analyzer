@@ -103,17 +103,21 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 		})
 	}
 
-	inv.SetPhase(protocol.PhaseContextGathering)
+	if payload.Service != "" {
+		// Read the Service first: its own selector says which pods it fronts. Guessing app=<name>
+		// misses workloads that use other labels.
+		inv.SetPhase(protocol.PhaseResolveService)
+		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+			{ToolName: "get_service_endpoints", Parameters: map[string]string{"namespace": payload.Namespace, "service": payload.Service}},
+		})
+		return
+	}
 
-	fetchRequests := []protocol.FetchRequestPayload{
+	inv.SetPhase(protocol.PhaseContextGathering)
+	p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
 		{ToolName: "list_pods", Parameters: map[string]string{"namespace": payload.Namespace}},
 		{ToolName: "get_events", Parameters: map[string]string{"namespace": payload.Namespace}},
-	}
-	if payload.Service != "" {
-		fetchRequests[0].Parameters["label_selector"] = "app=" + payload.Service
-	}
-
-	p.dispatchFetches(inv.ID, fetchRequests)
+	})
 }
 
 func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Message) {
@@ -132,7 +136,15 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 	}
 
 	if payload.ToolName == "get_events" {
-		payload.Output = filterEventsForService(payload.Output, inv.Service)
+		payload.Output = filterEventsForService(payload.Output, inv.Service, inv.PodNames())
+	}
+	// Say in the report when data was cut or a pod list came back empty: a quiet result from partial data
+	// must not read as a clean one.
+	if strings.Contains(payload.Output, toolbox.TruncationMarker) {
+		inv.AddScopeNote(fmt.Sprintf("The output of %s was too long and was cut in the middle (its start and end were kept).", payload.ToolName))
+	}
+	if payload.ToolName == "list_pods" && inv.Service == "" {
+		inv.AddScopeNote(fmt.Sprintf("%d pod(s) listed in namespace %s.", len(podNamesFrom(payload.Output)), inv.Namespace))
 	}
 	inv.AddEvidence(payload)
 	if !inv.AddPendingResult(payload) {
@@ -143,6 +155,22 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 	phase := inv.GetPhase()
 
 	switch phase {
+	case protocol.PhaseResolveService:
+		selector, note := selectorForService(inv.Service, payload)
+		inv.AddScopeNote(note)
+		inv.SetSelector(selector)
+		inv.SetPhase(protocol.PhaseListPods)
+		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+			{ToolName: "list_pods", Parameters: map[string]string{"namespace": inv.Namespace, "label_selector": selector}},
+		})
+	case protocol.PhaseListPods:
+		names := podNamesFrom(payload.Output)
+		inv.SetPodNames(names)
+		inv.AddScopeNote(podScopeNote(inv.Selector(), names, payload))
+		inv.SetPhase(protocol.PhaseContextGathering)
+		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+			{ToolName: "get_events", Parameters: map[string]string{"namespace": inv.Namespace}},
+		})
 	case protocol.PhaseContextGathering:
 		inv.SetPhase(protocol.PhaseAnalysis)
 		p.bus.AnalyzerCh <- protocol.NewMessage(
@@ -240,6 +268,11 @@ func (p *ProducerAgent) dispatchFetches(investigationID string, requests []proto
 	}
 
 	requests = withNamespace(requests, inv.Namespace, p.registry)
+	for _, r := range requests {
+		if r.ToolName == "get_pod_logs" {
+			inv.AddScopeNote(logWindowNote(r.Parameters))
+		}
+	}
 	inv.SetPendingFetches(len(requests))
 	for _, req := range requests {
 		p.bus.FetcherCh <- protocol.NewMessage(protocol.MsgFetchRequest, investigationID, "producer", "fetcher", req)
@@ -248,25 +281,21 @@ func (p *ProducerAgent) dispatchFetches(investigationID string, requests []proto
 
 func (p *ProducerAgent) forceComplete(inv *protocol.Investigation, reason string) {
 	inv.Complete()
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\n=== ROOT CAUSE REPORT (Partial: %s) ===\n\n", reason))
-	for i, a := range inv.Analyses {
-		if a.RawAnalysis != "" {
-			sb.WriteString(fmt.Sprintf("Round %d Analysis:\n%s\n\n", i+1, a.RawAnalysis))
-		}
-	}
-	sb.WriteString("ROOT_CAUSE_CATEGORY: " + llm.CategoryCannotDetermine + "\n")
-	inv.FinalReport = sb.String()
+	// The partial report goes through the same structured, escaped renderer as a finished one. The
+	// model's raw answers from the unfinished rounds are not pasted into it: they were never checked
+	// against the tool output, and they stay in the saved evidence for anyone who wants to read them.
+	pr := partialReport(inv, reason)
+	md := pr.Markdown()
+	inv.FinalReport = md
 
 	if p.enableGit {
 		// The investigation did not finish, so the category is CANNOT_DETERMINE, never blank.
-		p.persistToGit(inv, "Partial Investigation", "ROOT_CAUSE_CATEGORY: "+llm.CategoryCannotDetermine, inv.FinalReport)
+		p.persistToGit(inv, "Partial Investigation", "ROOT_CAUSE_CATEGORY: "+llm.CategoryCannotDetermine, md)
 		return
 	}
 
 	p.finish(inv.ID)
-	pr := partialReport(inv, reason)
-	p.deliver(Result{ID: inv.ID, Status: StatusPartial, Markdown: inv.FinalReport, Report: &pr}, inv.FinalReport)
+	p.deliver(Result{ID: inv.ID, Status: StatusPartial, Markdown: md, Report: &pr}, md)
 }
 
 func (p *ProducerAgent) persistToGit(inv *protocol.Investigation, rootCause, raw, report string) {
@@ -349,10 +378,13 @@ func (p *ProducerAgent) Cancel(id string) {
 	inv := p.investigations[id]
 	p.mu.Unlock()
 	if inv == nil {
+		p.cancels().Cancel(id) // not started yet, but anything already queued for it must be dropped
 		return
 	}
 	inv.Fail()
 	p.finish(id)
+	// Stop the work still running for it (a model request, a tool call) and drop what is queued.
+	p.cancels().Cancel(id)
 }
 
 // partialReport is the structured form of a run that did not finish.
@@ -363,7 +395,7 @@ func partialReport(inv *protocol.Investigation, reason string) report.Report {
 		Summary:       "Cannot tell. The investigation did not finish: " + reason,
 		Evidence:      []report.Evidence{},
 		EvidenceCheck: report.Check{Result: "not_needed"},
-		Notes:         []string{"The investigation stopped before it reached a conclusion."},
+		Notes:         append([]string{"The investigation stopped before it reached a conclusion."}, inv.ScopeNotes()...),
 		ToolCalls:     len(inv.Evidence),
 	}
 }
@@ -375,8 +407,12 @@ func buildReport(inv *protocol.Investigation, analysis protocol.AnalyzeResponseP
 	for _, ev := range inv.Evidence {
 		outs = append(outs, report.Output{Tool: ev.ToolName, Text: ev.Output + "\n" + ev.Error})
 	}
-	return report.Build(analysis.RawAnalysis, report.Input{
+	rep := report.Build(analysis.RawAnalysis, report.Input{
 		ID: inv.ID, Namespace: inv.Namespace, Service: inv.Service, Symptom: inv.Symptom,
 		Duration: inv.CompletedAt.Sub(inv.StartedAt), Outputs: outs,
 	})
+	// How the data was collected (selector used, pods matched) belongs in the report, so a reader can
+	// tell a finding from an investigation that looked at nothing.
+	rep.Notes = append(rep.Notes, inv.ScopeNotes()...)
+	return rep
 }

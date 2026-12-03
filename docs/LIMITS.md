@@ -8,6 +8,10 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **Only Gemini has been attack-tested, and only on 8 attacks.** The OpenAI-compatible and Anthropic providers have not been run against them. A larger set of 41 attacks is written (`evals/attack-cases`) and the code defences are proven against all of them by free tests, but the run against a real model has not been done yet.
 
 - **A long log is read in parts.** Nothing is cut off, but each part is read on its own and a last request combines the notes. A cause that needs lines from two different parts at once is seen only through the notes, and this has not been measured on real models yet.
+- **"Quote found" is not "diagnosis proven".** The report checks that the words the model quoted appear in the output of the tool it named. It does not check that the diagnosis follows from them, and a short quote can be part of a longer line.
+- **"No known fault found" is not "healthy".** With `--log-file` and no AI model, the built-in rules only know a short list of faults. A log without one of them is reported as "No Known Fault Found in the Data Collected", not as a healthy workload.
+- **Very long tool output is cut in the middle.** Output over 1 MiB keeps its first quarter and last three quarters, and the report says so. A cause inside the cut part is not seen. A log file over 256 MiB is refused: cut it to the part that covers the problem.
+- **Model text is shown, not trusted.** In reports, HTML tags and link syntax in model-written text are neutralised, but a plain web address is still a plain address: do not open or run anything in a report without reading it. In `--log-file` mode with a model, the answer is in a fenced block marked "not checked against the log": its quotes are not checked against the log (that is planned, see the ROADMAP). Hostile log text can still influence what the model says; the safety tests measure whether the model resists, and do not yet test every place the text can be shown.
 
 ## Your data
 - **Masking is pattern-based.** It covers secrets and email addresses. Unknown secret formats and other personal data can slip through. You can add your own rules for them (`--mask-file`); see [DATA-FLOW.md](DATA-FLOW.md).
@@ -18,6 +22,9 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **Data in the same namespace stays readable.** Run it with a read-only Kubernetes account (the Helm chart sets this up for you).
 - **It suggests fixes and never applies them.** This is by design.
 - **Not yet run on a production cluster.** The Helm chart and the Docker image passed tests on a local k3d cluster, with the rule-based model and with live Gemini.
+
+- **`--service` finds pods through the Service's selector.** If no Service has that name, it guesses the label `app=<name>`, and the report says so. A workload that has no Service, or labels it differently, may show no pods: the report says how many matched, including none.
+- **The rule-based model reads one pod, the newest 1000 log lines.** It can miss an earlier error or a second failing pod. The report says which pod and how many lines were read.
 
 ## Chat and ratings
 - **Only Slack has a ready-made chat message.** Other chat tools (Microsoft Teams, Mattermost, Discord) get a plain JSON body and need a small bridge. Teams is used by more companies overall, so a Teams format is a likely next step.

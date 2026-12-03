@@ -59,6 +59,14 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 		return
 	}
 
+	// One context per investigation: a stopped investigation does not start new tool calls and
+	// interrupts the one that is running.
+	ctx = f.bus.Cancels.Context(ctx, msg.InvestigationID)
+	if ctx.Err() != nil {
+		log.Printf("[Fetcher] Skipping investigation %s: it was stopped", msg.InvestigationID)
+		return
+	}
+
 	// --- Policy check (before any execution) ---
 	scope, _ := f.investigations.Get(msg.InvestigationID)
 	if f.policy != nil {
@@ -78,6 +86,9 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 	}
 
 	result, err := f.executor.Execute(ctx, payload.ToolName, payload.Parameters)
+	if ctx.Err() != nil {
+		return // stopped while the tool ran; nobody is waiting for the output
+	}
 
 	response := protocol.FetchResponsePayload{ToolName: payload.ToolName}
 	if err != nil {

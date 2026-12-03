@@ -16,6 +16,7 @@ import (
 	"k8s-log-analyzer/internal/llm"
 	"k8s-log-analyzer/internal/protocol"
 	"k8s-log-analyzer/internal/redact"
+	"k8s-log-analyzer/internal/report"
 	"k8s-log-analyzer/internal/reportout"
 	"k8s-log-analyzer/internal/toolbox"
 )
@@ -351,11 +352,20 @@ func analyzeLogWithModel(ctx context.Context, client llm.Model, maskedLog string
 	return text, len(parts), err
 }
 
+// maxLogFileBytes is the largest log file read directly. The whole file is held in memory (and copied when
+// secrets are masked), so a file of many gigabytes would take the machine down instead of being analyzed.
+const maxLogFileBytes = 256 << 20
+
 // handleDirectLogFile analyzes one log file. It returns true if a model service was asked to help and failed:
 // the report is still shown (with the rule-based part and a note), but the caller must exit non-zero.
 // The report is printed first. Saving it to a file or to Git comes after and never stops the tool.
 func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath string, enableGit, createBranch bool, cfg llm.ProviderConfig, opt logModelOptions) (modelFailed bool) {
 	log.Printf("[LogReader] Reading log file: %s", filePath)
+	if fi, statErr := os.Stat(filePath); statErr == nil && fi.Size() > maxLogFileBytes {
+		log.Fatalf("The log file %s is %d MiB, over the %d MiB limit: it would be read into memory whole. "+
+			"Cut it to the part that covers the problem first, for example: tail -c %d %s > part.log",
+			filePath, fi.Size()>>20, maxLogFileBytes>>20, maxLogFileBytes/2, filePath)
+	}
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		log.Fatalf("Failed to read log file %s: %v", filePath, err)
@@ -421,7 +431,7 @@ func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath stri
 					log.Printf("[LLM] The model service returned no answer")
 					reportMarkdown += modelFailureNote(fmt.Errorf("it returned no answer"))
 				default:
-					reportMarkdown += "\n\n### LLM Deep Diagnostics\n" + text
+					reportMarkdown += "\n\n### LLM Deep Diagnostics\n" + report.Untrusted(text)
 					if n > 1 {
 						reportMarkdown += fmt.Sprintf("\n\n_The log was long, so it was read in %d parts and the notes were combined._\n", n)
 					}
