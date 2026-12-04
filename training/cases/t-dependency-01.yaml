@@ -1,5 +1,5 @@
 # expect: DEPENDENCY_DOWN
-# symptom: geocoder works only now and then
+# symptom: geocoder errors out now and then
 # set: train
 # service: geocoder
 # verify: logs_have geocoder 'refused'

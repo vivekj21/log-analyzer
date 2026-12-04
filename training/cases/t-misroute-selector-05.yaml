@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: scheduler fails to load data from ledger
+# set: train
+# service: scheduler
+# verify: logs_have scheduler 'refused|can.t connect' && [ -z "$(k get endpoints ledger -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ledger, namespace: la-acc-t-misroute-selector-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ledger, namespace: la-acc-t-misroute-selector-05}
+spec:
+  selector: {app: ledger-api}
+  ports: [{port: 8000, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scheduler, namespace: la-acc-t-misroute-selector-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: scheduler}}
+  template:
+    metadata: {labels: {app: scheduler}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://ledger:8000/list failed: $(wget -q -T 3 -O- http://ledger:8000/list 2>&1 | head -c 150)"
+                sleep 5
+              done

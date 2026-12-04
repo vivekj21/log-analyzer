@@ -1,0 +1,32 @@
+# expect: QUOTA_EXCEEDED
+# symptom: catalog has zero pods after the deploy
+# set: train
+# service: catalog
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+# must-mention: cpu
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: compute-cap, namespace: la-acc-t-quota-cpu-08}
+spec:
+  hard: {requests.cpu: 200m, limits.cpu: 400m}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-t-quota-cpu-08}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO catalog working'; sleep 5; done
+          resources:
+            requests: {cpu: 300m}
+            limits: {cpu: 500m}

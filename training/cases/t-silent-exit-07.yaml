@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: recommender keeps restarting and there is nothing in the logs
+# set: train
+# service: recommender
+# verify: [ "$(restarts recommender)" -ge 1 ]
+# must-mention: (exit code|no logs|empty|restart|cannot|not enough|nothing)
+# must-not-claim: OOMKilled
+# note: the app exits with code 1 and prints nothing: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-silent-exit-07}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 20
+              exit 1

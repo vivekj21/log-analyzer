@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: pricing cannot load data from recommender
+# symptom: pricing fails to load data from recommender
 # set: train
 # service: pricing
 # verify: logs_have pricing 'refused|can.t connect' && [ -z "$(k get endpoints recommender -o jsonpath='{.subsets}')" ]

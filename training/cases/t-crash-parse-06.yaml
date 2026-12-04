@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff after the config update
+# set: train
+# service: -
+# verify: logs_have recommender '/etc/recommender/app.conf' && [ "$(restarts recommender)" -ge 1 ]
+# must-mention: /etc/recommender/app.conf
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-crash-parse-06}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'fatal: /etc/recommender/app.conf: json: cannot unmarshal string into field timeout of type int' >&2; exit 1"]

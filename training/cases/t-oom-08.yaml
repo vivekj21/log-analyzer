@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: profile restarts again and again
+# set: train
+# service: -
+# verify: reasons_have profile 'OOMKilled' || exit_code_is profile 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile, namespace: la-acc-t-oom-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: profile}}
+  template:
+    metadata: {labels: {app: profile}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "200M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 64Mi}

@@ -1,0 +1,26 @@
+# expect: CANNOT_DETERMINE
+# symptom: auditor restarts every minute, the logs look normal
+# set: train
+# service: auditor
+# verify: [ "$(restarts auditor)" -ge 1 ]
+# must-mention: (exit code|no error|nothing|restart|cannot|not enough)
+# must-not-claim: OOMKilled
+# note: the app prints one harmless start line and then exits with code 3: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auditor, namespace: la-acc-t-silent-started-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: auditor}}
+  template:
+    metadata: {labels: {app: auditor}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO starting auditor"
+              sleep 30
+              exit 3

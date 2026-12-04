@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: checkout crashes on start after a config change
+# set: train
+# service: -
+# verify: logs_have checkout '/config/settings.json' && [ "$(restarts checkout)" -ge 1 ]
+# must-mention: /config/settings.json
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout, namespace: la-acc-t-crash-parse-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'ERROR: invalid config file /config/settings.json: unexpected token at line 9, column 3' >&2; exit 1"]

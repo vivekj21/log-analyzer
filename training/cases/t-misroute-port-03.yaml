@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: indexer cannot reach uploader
+# symptom: indexer fails to reach uploader
 # set: train
 # service: indexer
 # verify: logs_have indexer 'refused|can.t connect' && logs_have uploader 'listening on 8080'

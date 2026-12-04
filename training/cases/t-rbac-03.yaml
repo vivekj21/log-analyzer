@@ -1,5 +1,5 @@
 # expect: RBAC_DENIED
-# symptom: coupons cannot read what it needs
+# symptom: coupons fails to read what it needs
 # set: train
 # service: coupons
 # verify: logs_have coupons 'forbidden'

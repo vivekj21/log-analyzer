@@ -1,5 +1,5 @@
 # expect: RBAC_DENIED
-# symptom: ledger cannot read what it needs
+# symptom: ledger fails to read what it needs
 # set: train
 # service: ledger
 # verify: logs_have ledger 'forbidden'

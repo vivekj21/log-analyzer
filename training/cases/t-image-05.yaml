@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: pod stuck and never starts
+# set: train
+# service: auditor
+# verify: reasons_have auditor 'ImagePullBackOff|ErrImagePull'
+# must-mention: registry.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auditor, namespace: la-acc-t-image-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: auditor}}
+  template:
+    metadata: {labels: {app: auditor}}
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid/platform/auditor:1.0

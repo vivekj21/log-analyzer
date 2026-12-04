@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: the sessions page is empty
+# symptom: the sessions page is empty and shows errors
 # set: train
 # service: sessions
 # verify: logs_have sessions 'refused|can.t connect' && [ -z "$(k get endpoints checkout -o jsonpath='{.subsets}')" ]

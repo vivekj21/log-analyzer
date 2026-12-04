@@ -1,0 +1,32 @@
+# expect: QUOTA_EXCEEDED
+# symptom: no scheduler pods are created
+# set: train
+# service: scheduler
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+# must-mention: memory
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: mem-cap, namespace: la-acc-t-quota-memory-07}
+spec:
+  hard: {requests.memory: 64Mi, limits.memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scheduler, namespace: la-acc-t-quota-memory-07}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: scheduler}}
+  template:
+    metadata: {labels: {app: scheduler}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO scheduler working'; sleep 5; done
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 256Mi}

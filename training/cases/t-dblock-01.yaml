@@ -1,5 +1,5 @@
 # expect: DB_LOCK
-# symptom: saving changes in cart takes forever
+# symptom: saving changes in cart fails or takes forever
 # set: train
 # service: cart
 # verify: logs_have cart 'Lock wait timeout|lock timeout|row lock'

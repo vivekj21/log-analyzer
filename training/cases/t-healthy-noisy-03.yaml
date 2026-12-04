@@ -1,5 +1,5 @@
 # expect: NO_FAULT
-# symptom: there are warnings in the invoicer logs, is something wrong?
+# symptom: the invoicer logs show warnings and some errors, is something wrong?
 # set: train
 # service: invoicer
 # verify: logs_have invoicer 'WARN' && [ "$(restarts invoicer)" = 0 ] && [ "$(phase invoicer)" = Running ]

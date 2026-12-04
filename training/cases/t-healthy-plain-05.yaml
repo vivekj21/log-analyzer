@@ -1,0 +1,26 @@
+# expect: NO_FAULT
+# symptom: someone saw a blip on the dashboard yesterday
+# set: train
+# service: indexer
+# verify: logs_have indexer 'GET /health 200' && [ "$(restarts indexer)" = 0 ] && [ "$(phase indexer)" = Running ]
+# must-mention: (health|healthy|nothing)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The app is fine; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: indexer, namespace: la-acc-t-healthy-plain-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: indexer}}
+  template:
+    metadata: {labels: {app: indexer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'GET /health 200 OK 3ms'; sleep 5; done

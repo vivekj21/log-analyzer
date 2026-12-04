@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting and being killed
+# set: train
+# service: -
+# verify: reasons_have notifier 'OOMKilled' || exit_code_is notifier 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notifier, namespace: la-acc-t-oom-07}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata: {labels: {app: notifier}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "256M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 50Mi}

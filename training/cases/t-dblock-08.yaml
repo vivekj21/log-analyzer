@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: saving changes in coupons fails or takes forever
+# set: train
+# service: coupons
+# verify: logs_have coupons 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|invoices)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: coupons, namespace: la-acc-t-dblock-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: coupons}}
+  template:
+    metadata: {labels: {app: coupons}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'ERROR: canceling statement due to lock timeout (relation "invoices", blocked by process 4715)'; sleep 3; done

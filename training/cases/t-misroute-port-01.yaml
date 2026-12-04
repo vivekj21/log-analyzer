@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: ingest cannot reach pricing
+# symptom: ingest fails to reach pricing
 # set: train
 # service: ingest
 # verify: logs_have ingest 'refused|can.t connect' && logs_have pricing 'listening on 8080'

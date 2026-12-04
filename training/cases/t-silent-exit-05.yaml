@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: notifier keeps restarting and there is nothing in the logs
+# set: train
+# service: notifier
+# verify: [ "$(restarts notifier)" -ge 1 ]
+# must-mention: (exit code|no logs|empty|restart|cannot|not enough|nothing)
+# must-not-claim: OOMKilled
+# note: the app exits with code 2 and prints nothing: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notifier, namespace: la-acc-t-silent-exit-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata: {labels: {app: notifier}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 20
+              exit 2

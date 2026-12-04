@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: the translator pod never becomes ready
+# set: train
+# service: -
+# verify: [ "$(phase translator)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: translator, namespace: la-acc-t-readiness-http-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: translator}}
+  template:
+    metadata: {labels: {app: translator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started'; sleep 3600"]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 9000}
+            periodSeconds: 5

@@ -1,5 +1,5 @@
 # expect: NO_FAULT
-# symptom: there are warnings in the geocoder logs, is something wrong?
+# symptom: the geocoder logs show warnings and some errors, is something wrong?
 # set: train
 # service: -
 # verify: logs_have geocoder 'WARN' && [ "$(restarts geocoder)" = 0 ] && [ "$(phase geocoder)" = Running ]

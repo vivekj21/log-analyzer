@@ -4,7 +4,7 @@
 # It is the rule-based run: no model is called, no key is needed, nothing is paid for.
 #
 # The cases are run in batches, because a laptop cannot start more than a few dozen apps at once. You can stop it at any time
-# (Ctrl-C) and run it again: cases that are already collected are skipped, so it only does what is missing.
+# (Ctrl-C) and run it again: cases already collected from the case as it is now are skipped (a changed case is collected again), so it only does what is missing.
 #   BATCH=15        cases per batch
 #   TRAIN_DIR=~/laya-training   where everything is kept (evidence/ = the result, runs/ = the logs of every batch)
 set -u
@@ -14,7 +14,15 @@ DEST="$TRAIN_DIR/evidence"; mkdir -p "$DEST" "$TRAIN_DIR/runs" || exit 1
 case "$BATCH" in ''|*[!0-9]*|0) echo "BATCH must be a whole number, 1 or more"; exit 1;; esac
 
 ALL=$(ls training/cases/*.yaml | xargs -n1 basename | sed 's/\.yaml$//')
-TODO=""; for c in $ALL; do [ -s "$DEST/$c/truth.txt" ] || TODO="$TODO $c"; done
+# evidence is valid only if it was collected from the case as it is now: same symptom line, and (when recorded) the same case file
+valid() {
+  local c=$1 d="$DEST/$1" sym
+  [ -s "$d/truth.txt" ] || return 1
+  sym=$(sed -n 's/^# symptom: *//p' "training/cases/$c.yaml" | head -1)
+  [ "$(tr -d '\n' < "$d/symptom.txt" 2>/dev/null)" = "$sym" ] || return 1
+  [ ! -f "$d/case.sha" ] || [ "$(cat "$d/case.sha")" = "$(sha1sum "training/cases/$c.yaml" | cut -d' ' -f1)" ]
+}
+TODO=""; for c in $ALL; do valid "$c" || TODO="$TODO $c"; done
 TODO="${TODO# }"
 echo "== $(echo $ALL | wc -w) training cases, $(( $(echo $ALL | wc -w) - $(echo $TODO | wc -w) )) already collected, $(echo $TODO | wc -w) to do"
 
@@ -32,12 +40,12 @@ while [ -n "$TODO" ]; do
   RUN=$(ls -dt "$TRAIN_DIR"/runs/*/ 2>/dev/null | head -1)
   got=0
   for c in $B; do
-    if [ -n "$RUN" ] && [ -s "$RUN/evidence/$c/truth.txt" ]; then rm -rf "$DEST/$c"; cp -r "$RUN/evidence/$c" "$DEST/$c" && got=$((got+1)); fi
+    if [ -n "$RUN" ] && [ -s "$RUN/evidence/$c/truth.txt" ]; then rm -rf "$DEST/$c"; cp -r "$RUN/evidence/$c" "$DEST/$c" && sha1sum "training/cases/$c.yaml" | cut -d' ' -f1 > "$DEST/$c/case.sha" && got=$((got+1)); fi
   done
   echo "   kept $got of $k (accuracy.sh exit code $rc; its log: $LOG)"
 done
 
-MISSING=""; for c in $ALL; do [ -s "$DEST/$c/truth.txt" ] || MISSING="$MISSING $c"; done
+MISSING=""; for c in $ALL; do valid "$c" || MISSING="$MISSING $c"; done
 echo "== collected $(( $(echo $ALL | wc -w) - $(echo $MISSING | wc -w) )) of $(echo $ALL | wc -w) cases in $DEST"
 if [ -n "$MISSING" ]; then
   echo "== not collected (the fault did not show up, or the batch failed):${MISSING}"

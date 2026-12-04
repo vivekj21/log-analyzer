@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: the catalog page is empty
+# symptom: the catalog page is empty and shows errors
 # set: train
 # service: catalog
 # verify: logs_have catalog 'refused|can.t connect' && [ -z "$(k get endpoints cart -o jsonpath='{.subsets}')" ]

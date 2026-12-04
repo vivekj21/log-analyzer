@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: API requests end in timeouts
+# set: train
+# service: -
+# verify: logs_have recommender 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|invoices)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-dblock-06}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'ERROR: canceling statement due to lock timeout (relation "invoices", blocked by process 2829)'; sleep 3; done

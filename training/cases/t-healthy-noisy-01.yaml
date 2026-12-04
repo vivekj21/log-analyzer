@@ -1,5 +1,5 @@
 # expect: NO_FAULT
-# symptom: there are warnings in the billing logs, is something wrong?
+# symptom: the billing logs show warnings and some errors, is something wrong?
 # set: train
 # service: -
 # verify: logs_have billing 'WARN' && [ "$(restarts billing)" = 0 ] && [ "$(phase billing)" = Running ]

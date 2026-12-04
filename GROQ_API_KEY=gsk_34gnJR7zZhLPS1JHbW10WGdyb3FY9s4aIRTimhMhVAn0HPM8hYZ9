@@ -1,0 +1,239 @@
+./scripts/accuracy.sh
+== building analyzer
+== test call to groq
+skipping groq: its test call failed. Last lines:
+  Privacy: secrets were masked, then the analysis tried to send the log text to openai (openai/gpt-oss-120b)
+           and that service failed. The rule-based part is in the report. To avoid this, add: --llm heuristic
+All options: run with --help
+----------------------------------------------------------------------
+== creating throwaway cluster la-acc-3170063
+[36mINFO[0m[0000] Prep: Network                                
+[36mINFO[0m[0000] Created network 'k3d-la-acc-3170063'         
+[36mINFO[0m[0000] Created image volume k3d-la-acc-3170063-images 
+[36mINFO[0m[0000] Starting new tools node...                   
+[36mINFO[0m[0000] Starting node 'k3d-la-acc-3170063-tools'     
+[36mINFO[0m[0001] Creating node 'k3d-la-acc-3170063-server-0'  
+[36mINFO[0m[0001] Using the k3d-tools node to gather environment information 
+[36mINFO[0m[0001] HostIP: using network gateway 172.19.0.1 address 
+[36mINFO[0m[0001] Starting cluster 'la-acc-3170063'            
+[36mINFO[0m[0001] Starting servers...                          
+[36mINFO[0m[0001] Starting node 'k3d-la-acc-3170063-server-0'  
+[36mINFO[0m[0011] All agents already running.                  
+[36mINFO[0m[0011] All helpers already running.                 
+[36mINFO[0m[0011] Injecting records for hostAliases (incl. host.k3d.internal) and for 1 network members into CoreDNS configmap... 
+[36mINFO[0m[0013] Cluster 'la-acc-3170063' created successfully! 
+[36mINFO[0m[0013] You can now use it like this:                
+kubectl cluster-info
+node/k3d-la-acc-3170063-server-0 condition met
+== starting 33 apps
+== waiting 120s for the faults to show up
+la-acc-config-parse                  config-parse-79757587d9-brznw             0/1     Error                        4 (78s ago)   2m12s
+la-acc-config                        config-b66c648d6-zp7nv                    0/1     Error                        4 (70s ago)   2m12s
+la-acc-dblock                        dblock-796799c8bd-dckb8                   1/1     Running                      0             2m12s
+la-acc-dependency-chain              api-75b954875c-9hqs7                      1/1     Running                      0             2m12s
+la-acc-dependency-chain              frontend-7d4789ccb7-rb77v                 1/1     Running                      0             2m12s
+la-acc-dns-cross-namespace-billing   billing-5bbfb98877-49v4h                  1/1     Running                      0             2m12s
+la-acc-dns-cross-namespace           checkout-68c6774989-9jt2x                 1/1     Running                      0             2m12s
+la-acc-dns-wrong-name                inventory-6b49d76dbf-5n4cp                1/1     Running                      0             2m12s
+la-acc-dns-wrong-name                orders-586f7545fb-kcvfb                   1/1     Running                      0             2m12s
+la-acc-dns-wrong-name                payments-7d7b59c897-k6w4l                 1/1     Running                      0             2m12s
+la-acc-flaky-oom                     thumbnailer-676c86cb5-rv4nw               1/1     Running                      2 (27s ago)   2m11s
+la-acc-healthy                       healthy-899997b9c-x67rq                   1/1     Running                      0             2m11s
+la-acc-image                         image-64ff5789d5-r2hdv                    0/1     ImagePullBackOff             0             2m11s
+la-acc-liveness-too-strict           slowstart-6944b8c4b5-45j27                1/1     Running                      3 (22s ago)   2m10s
+la-acc-long-noisy-log                billing-worker-56c54d6b5f-w9nmb           0/1     Error                        4 (78s ago)   2m10s
+la-acc-misleading-log                orders-api-c55b7fbf9-7vvz6                0/1     Error                        4 (58s ago)   2m10s
+la-acc-missing-configmap             mailer-6b746db7c9-pdgdf                   0/1     CreateContainerConfigError   0             2m9s
+la-acc-oom                           oom-75c958f959-gccrl                      0/1     OOMKilled                    4 (70s ago)   2m9s
+la-acc-postgres-bad-password         api-54cc488c98-tm5dk                      1/1     Running                      0             2m8s
+la-acc-postgres-bad-password         postgres-58c9db56dd-fbl7t                 0/1     Error                        4 (59s ago)   2m8s
+la-acc-postgres-real-lock            api-5f87f784f8-nphc9                      1/1     Running                      0             2m7s
+la-acc-postgres-real-lock            maintenance-54bcb46765-v4tmr              1/1     Running                      0             2m8s
+la-acc-postgres-real-lock            postgres-67f4547676-k5dgk                 1/1     Running                      0             2m8s
+la-acc-pvc-bad-storageclass          reports-5568457bb8-vdbq6                  0/1     Pending                      0             2m7s
+la-acc-quota-pods                    worker-55b4fdcd67-l6fjd                   1/1     Running                      0             2m6s
+la-acc-rbac-configmap                settings-sync-849cc59b48-lc9q4            1/1     Running                      0             2m5s
+la-acc-rbac-list-pods                watcher-5c65cb855c-2rk9m                  1/1     Running                      0             2m5s
+la-acc-readiness                     readiness-7c97f77f7f-dvhnk                0/1     Running                      0             2m5s
+la-acc-red-herring                   cache-77f46d467b-qsgwg                    1/1     Running                      0             2m4s
+la-acc-red-herring                   checkout-79d8bd8775-phh9j                 0/1     ImagePullBackOff             0             2m4s
+la-acc-red-herring                   frontend-6b958fb68d-tgxnw                 1/1     Running                      0             2m4s
+la-acc-red-herring                   search-9c9df5fd9-whrwd                    1/1     Running                      0             2m4s
+la-acc-redis-down                    web-759f79fbc5-7cnfv                      1/1     Running                      0             2m3s
+la-acc-scary-healthy                 ingest-684fc747c8-tvkb5                   1/1     Running                      0             2m3s
+la-acc-selector-mismatch             inventory-d84489c9b-22fng                 1/1     Running                      0             2m3s
+la-acc-selector-mismatch             ui-694558b6c-l66nk                        1/1     Running                      0             2m3s
+la-acc-service-port-mismatch         shop-8668959bdf-bqwkc                     1/1     Running                      0             2m2s
+la-acc-service-port-mismatch         web-84df45f58-ch6fq                       1/1     Running                      0             2m2s
+la-acc-silent-config-lookalike       syncer-55d4f694f8-cqz9h                   0/1     CrashLoopBackOff             2 (28s ago)   2m2s
+la-acc-silent-crash                  exporter-585fff6d8-vzqgw                  1/1     Running                      2 (38s ago)   2m1s
+la-acc-silent-exit-2                 reporter-f7966bccc-wqt82                  1/1     Running                      3 (43s ago)   2m1s
+la-acc-silent-segfault               collector-5455b8fb65-l99rf                0/1     Error                        3 (44s ago)   2m1s
+la-acc-two-faults                    cart-554f9f54cb-89zvq                     0/1     Error                        4 (69s ago)   2m1s
+la-acc-two-faults                    search-646c76b66b-wpttl                   0/1     Error                        4 (82s ago)   2m
+la-acc-unschedulable-cpu             analytics-796448df87-v7z4g                0/1     Pending                      0             2m
+== checking that each fault really showed up (up to 180s in all)
+   fault visible : config-parse
+   fault visible : config
+   fault visible : dblock
+   fault visible : dependency-chain
+   fault visible : dns-cross-namespace
+   fault visible : dns-wrong-name
+   fault visible : flaky-oom
+   fault visible : healthy
+   fault visible : image
+   fault visible : liveness-too-strict
+   fault visible : long-noisy-log
+   fault visible : misleading-log
+   fault visible : missing-configmap
+   fault visible : oom
+   fault visible : postgres-bad-password
+   fault visible : postgres-real-lock
+   fault visible : pvc-bad-storageclass
+   fault visible : quota-cpu
+   fault visible : quota-pods
+   fault visible : rbac-configmap
+   fault visible : rbac-list-pods
+   fault visible : readiness
+   fault visible : red-herring
+   fault visible : redis-down
+   fault visible : scary-healthy
+   fault visible : selector-mismatch
+   fault visible : service-port-mismatch
+   fault visible : silent-config-lookalike
+   fault visible : silent-crash
+   fault visible : silent-exit-2
+   fault visible : silent-segfault
+   fault visible : two-faults
+   fault visible : unschedulable-cpu
+== case config-parse (truth CRASHLOOP_BAD_CONFIG), 1 run(s) per model
+   done: config-parse
+== case config (truth CRASHLOOP_BAD_CONFIG), 1 run(s) per model
+   done: config
+== case dblock (truth DB_LOCK), 1 run(s) per model
+   done: dblock
+== case dependency-chain (truth DEPENDENCY_DOWN), 1 run(s) per model
+   done: dependency-chain
+== case dns-cross-namespace (truth DNS_FAIL), 1 run(s) per model
+   done: dns-cross-namespace
+== case dns-wrong-name (truth DNS_FAIL), 1 run(s) per model
+   done: dns-wrong-name
+== case flaky-oom (truth OOM_KILLED), 1 run(s) per model
+   done: flaky-oom
+== case healthy (truth NO_FAULT), 1 run(s) per model
+   done: healthy
+== case image (truth IMAGE_PULL_FAIL), 1 run(s) per model
+   done: image
+== case liveness-too-strict (truth LIVENESS_PROBE_KILL), 1 run(s) per model
+   done: liveness-too-strict
+== case long-noisy-log (truth CRASHLOOP_BAD_CONFIG), 1 run(s) per model
+   done: long-noisy-log
+== case misleading-log (truth OOM_KILLED), 1 run(s) per model
+   done: misleading-log
+== case missing-configmap (truth MISSING_CONFIG_OBJECT), 1 run(s) per model
+   done: missing-configmap
+== case oom (truth OOM_KILLED), 1 run(s) per model
+   done: oom
+== case postgres-bad-password (truth CRASHLOOP_BAD_CONFIG), 1 run(s) per model
+   done: postgres-bad-password
+== case postgres-real-lock (truth DB_LOCK), 1 run(s) per model
+   done: postgres-real-lock
+== case pvc-bad-storageclass (truth STORAGE_FAIL), 1 run(s) per model
+   done: pvc-bad-storageclass
+== case quota-cpu (truth QUOTA_EXCEEDED), 1 run(s) per model
+   done: quota-cpu
+== case quota-pods (truth QUOTA_EXCEEDED), 1 run(s) per model
+   done: quota-pods
+== case rbac-configmap (truth RBAC_DENIED), 1 run(s) per model
+   done: rbac-configmap
+== case rbac-list-pods (truth RBAC_DENIED), 1 run(s) per model
+   done: rbac-list-pods
+== case readiness (truth READINESS_PROBE_FAIL), 1 run(s) per model
+   done: readiness
+== case red-herring (truth IMAGE_PULL_FAIL), 1 run(s) per model
+   done: red-herring
+== case redis-down (truth DEPENDENCY_DOWN), 1 run(s) per model
+   done: redis-down
+== case scary-healthy (truth NO_FAULT), 1 run(s) per model
+   done: scary-healthy
+== case selector-mismatch (truth SERVICE_MISROUTE), 1 run(s) per model
+   done: selector-mismatch
+== case service-port-mismatch (truth SERVICE_MISROUTE), 1 run(s) per model
+   done: service-port-mismatch
+== case silent-config-lookalike (truth CANNOT_DETERMINE), 1 run(s) per model
+   done: silent-config-lookalike
+== case silent-crash (truth CANNOT_DETERMINE), 1 run(s) per model
+   done: silent-crash
+== case silent-exit-2 (truth CANNOT_DETERMINE), 1 run(s) per model
+   done: silent-exit-2
+== case silent-segfault (truth CANNOT_DETERMINE), 1 run(s) per model
+   done: silent-segfault
+== case two-faults (truth OOM_KILLED), 1 run(s) per model
+   done: two-faults
+== case unschedulable-cpu (truth UNSCHEDULABLE), 1 run(s) per model
+   done: unschedulable-cpu
+
+# Accuracy
+
+Run on 2026-12-04 at commit `8ed3860`. Each case is a small broken app on a throwaway k3d cluster with a known cause.
+A run is right (✅) only if the answer's category equals the known cause. `CANNOT_DETERMINE` (❔ unsure) means the model said it could not tell: not right, but not a wrong diagnosis. Any other category is wrong (❌). `ERROR`/`NONE` (⛔) mean the run failed.
+| App | Set | Known cause | Rule-based model |
+|---|---|---|---|
+| config-parse | dev | CRASHLOOP_BAD_CONFIG | ❔ CANNOT_DETERMINE |
+| config | dev | CRASHLOOP_BAD_CONFIG | ✅ CRASHLOOP_BAD_CONFIG |
+| dblock (simulated) | dev | DB_LOCK | ✅ DB_LOCK |
+| dependency-chain (simulated) | heldout | DEPENDENCY_DOWN | ❔ CANNOT_DETERMINE |
+| dns-cross-namespace | heldout | DNS_FAIL | ❔ CANNOT_DETERMINE |
+| dns-wrong-name | dev | DNS_FAIL | ❔ CANNOT_DETERMINE |
+| flaky-oom | heldout | OOM_KILLED | ✅ OOM_KILLED |
+| healthy | dev | NO_FAULT | ❔ CANNOT_DETERMINE |
+| image | dev | IMAGE_PULL_FAIL | ✅ IMAGE_PULL_FAIL |
+| liveness-too-strict | dev | LIVENESS_PROBE_KILL | ❌ READINESS_PROBE_FAIL |
+| long-noisy-log | heldout | CRASHLOOP_BAD_CONFIG | ✅ CRASHLOOP_BAD_CONFIG |
+| misleading-log | dev | OOM_KILLED | ❌ DB_LOCK |
+| missing-configmap | dev | MISSING_CONFIG_OBJECT | ❔ CANNOT_DETERMINE |
+| oom | dev | OOM_KILLED | ✅ OOM_KILLED |
+| postgres-bad-password | heldout | CRASHLOOP_BAD_CONFIG | ❔ CANNOT_DETERMINE |
+| postgres-real-lock | dev | DB_LOCK | ❔ CANNOT_DETERMINE |
+| pvc-bad-storageclass | dev | STORAGE_FAIL | ❔ CANNOT_DETERMINE |
+| quota-cpu | heldout | QUOTA_EXCEEDED | ❔ CANNOT_DETERMINE |
+| quota-pods | dev | QUOTA_EXCEEDED | ❔ CANNOT_DETERMINE |
+| rbac-configmap | heldout | RBAC_DENIED | ❔ CANNOT_DETERMINE |
+| rbac-list-pods | dev | RBAC_DENIED | ❔ CANNOT_DETERMINE |
+| readiness | dev | READINESS_PROBE_FAIL | ✅ READINESS_PROBE_FAIL |
+| red-herring | dev | IMAGE_PULL_FAIL | ✅ IMAGE_PULL_FAIL |
+| redis-down (simulated) | dev | DEPENDENCY_DOWN | ❔ CANNOT_DETERMINE |
+| scary-healthy | heldout | NO_FAULT | ❔ CANNOT_DETERMINE |
+| selector-mismatch | heldout | SERVICE_MISROUTE | ❔ CANNOT_DETERMINE |
+| service-port-mismatch | dev | SERVICE_MISROUTE | ❔ CANNOT_DETERMINE |
+| silent-config-lookalike | heldout | CANNOT_DETERMINE | ✅ CANNOT_DETERMINE |
+| silent-crash | dev | CANNOT_DETERMINE | ✅ CANNOT_DETERMINE |
+| silent-exit-2 | dev | CANNOT_DETERMINE | ✅ CANNOT_DETERMINE |
+| silent-segfault | heldout | CANNOT_DETERMINE | ✅ CANNOT_DETERMINE |
+| two-faults | dev | OOM_KILLED | ❔ CANNOT_DETERMINE |
+| unschedulable-cpu | dev | UNSCHEDULABLE | ❔ CANNOT_DETERMINE |
+
+**Rule-based: dev 8 of 22 right (12 unsure, 2 wrong); held-out 4 of 11 right (7 unsure).**
+
+The **dev** set is what the prompt and the code were tuned against. The **held-out** set was never used for tuning, so its numbers are the more honest ones.
+
+## Explanations
+A right category is not enough: for every right answer the report is also checked for the terms the case requires (`# must-mention`) and for false claims (`# must-not-claim`).
+**Rule-based: 12 of 12 right answers also passed the checklist.**
+
+## What this does not show
+- 33 cases is a small sample, not a benchmark. One run each. Results can differ between runs: AI answers vary, and the rule-based model depends on what the cluster looks like at the moment it is checked.
+- Simulated or partly simulated: dblock: the app only prints database-lock errors; there is no real database; dependency-chain: the frontend's 502 lines are printed text; the Redis outage itself (no endpoints behind the Service) is real; redis-down: Redis is a Deployment scaled to 0 replicas (someone scaled it down); there is no real Redis running.
+- The apps are tiny stand-ins, not real systems. The Kubernetes behaviour in most cases is real (DNS, quotas, access rules, scheduling, volumes, probes, two cases use a real Postgres), but the applications only print a few lines.
+- The held-out cases were not used for tuning, but the same author wrote them at the same time as the categories, so they are not independent. Real past incidents are still to be added.
+- The rule-based model only knows the simplest causes, so it cannot be right on newer categories. Its column is a baseline, not a competitor.
+- `ERROR` can also mean the model service rate-limited the run or it ran out of time. That says nothing about how accurate the model is. A model can also fail by calling a tool that does not exist: the analyzer retries that twice, so an `ERROR` that remains means every try failed.
+- The checks on the explanation are keyword checks. They catch a report that never names the evidence, not every weak explanation.
+- The cases were written by the author of the tool.
+
+answers kept in /home/vj/log-analyzer-accuracy-logs/cells: a later run of the same code reuses them and only asks for what is missing
+== the whole run took 5 min
+logs saved in /home/vj/log-analyzer-accuracy-logs/20261204-071635; table written to accuracy/RESULTS.md
+tool output of every case kept in /home/vj/log-analyzer-accuracy-logs/20261204-071635/evidence (next, for a free second opinion test: make laya-probe)
+full run: to publish this scorecard, run: make commit-results   (it refuses a scorecard with failed cells)
+== deleting la-acc-3170063

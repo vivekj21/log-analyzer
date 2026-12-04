@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: service gets no traffic, pod shows 0/1 ready
+# set: train
+# service: recommender
+# verify: [ "$(phase recommender)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-readiness-exec-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started, listening'; sleep 3600"]
+          readinessProbe:
+            exec: {command: ["cat", "/var/run/ready"]}
+            periodSeconds: 5

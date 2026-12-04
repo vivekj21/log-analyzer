@@ -1,0 +1,26 @@
+# expect: NO_FAULT
+# symptom: the on-call asked whether anything is wrong with coupons
+# set: train
+# service: coupons
+# verify: logs_have coupons 'GET /status 200' && [ "$(restarts coupons)" = 0 ] && [ "$(phase coupons)" = Running ]
+# must-mention: (health|healthy|nothing)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The app is fine; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: coupons, namespace: la-acc-t-healthy-plain-07}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: coupons}}
+  template:
+    metadata: {labels: {app: coupons}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'GET /status 200 OK 5ms'; sleep 5; done

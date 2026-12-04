@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: notifier cannot reach translator
+# symptom: notifier fails to reach translator
 # set: train
 # service: notifier
 # verify: logs_have notifier 'refused|can.t connect' && logs_have translator 'listening on 8080'

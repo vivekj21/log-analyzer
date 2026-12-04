@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: shipping is Running but not ready
+# set: train
+# service: -
+# verify: [ "$(phase shipping)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shipping, namespace: la-acc-t-readiness-exec-06}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shipping}}
+  template:
+    metadata: {labels: {app: shipping}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started, listening'; sleep 3600"]
+          readinessProbe:
+            exec: {command: ["cat", "/tmp/ready"]}
+            periodSeconds: 5

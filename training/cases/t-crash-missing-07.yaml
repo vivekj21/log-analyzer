@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: the new version of catalog will not stay up
+# set: train
+# service: catalog
+# verify: logs_have catalog 'DATABASE_URL' && [ "$(restarts catalog)" -ge 1 ]
+# must-mention: DATABASE_URL
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-t-crash-missing-07}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'panic: cannot load configuration: environment variable DATABASE_URL is empty' >&2; exit 2"]

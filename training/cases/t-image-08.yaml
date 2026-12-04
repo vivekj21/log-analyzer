@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the new webhooks pod does not start
+# set: train
+# service: -
+# verify: reasons_have webhooks 'ImagePullBackOff|ErrImagePull'
+# must-mention: registry.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webhooks, namespace: la-acc-t-image-08}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: webhooks}}
+  template:
+    metadata: {labels: {app: webhooks}}
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid/internal/webhooks:2.3.1

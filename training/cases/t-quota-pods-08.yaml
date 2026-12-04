@@ -1,0 +1,28 @@
+# expect: QUOTA_EXCEEDED
+# symptom: only 2 of 4 replicas is running after scaling up
+# set: train
+# service: sessions
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: pod-cap, namespace: la-acc-t-quota-pods-08}
+spec:
+  hard: {pods: "2"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sessions, namespace: la-acc-t-quota-pods-08}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: sessions}}
+  template:
+    metadata: {labels: {app: sessions}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO sessions processing queue'; sleep 5; done

@@ -9,7 +9,7 @@ These are NEW apps. None of them is a copy of an accuracy/cases/ case: the names
 log lines differ. Those 33 cases stay a final exam that Laya never trains on.
 
 Usage: python3 scripts/gen_training_cases.py [--count N] [--out training/cases]
-  --count N   variants per style (default 4). A style is one way a fault can look, for example "a pod killed for memory".
+  --count N   variants per style (default 8; at most 14). A style is one way a fault can look, for example "a pod killed for memory".
 """
 import argparse
 import json
@@ -87,6 +87,11 @@ def svc_hdr(rng, app):
     return app if rng.random() < 0.6 else "-"
 
 
+# NOTE ON SYMPTOMS. The rule-based collector (internal/llm/heuristic.go) reads a pod's description and logs only when the pod
+# looks unhealthy or the text mentions a failure word (crash, error, fail, timeout, latency, slow ...). A fault that is visible
+# only in the logs of a healthy-looking pod (database lock, dependency down, wrong name, wrong Service, no permission) would
+# otherwise be saved with no logs at all, a training row with no evidence. So every symptom of those styles has such a word.
+
 # ---- the styles. Each returns the pieces of one case; case_text() turns them into the file ------------------------
 
 def s_oom(rng, a, b):
@@ -145,8 +150,8 @@ def s_dblock(rng, a, b):
                      "ERROR: canceling statement due to lock timeout (relation \"%s\", blocked by process %d)" % (table, txn),
                      "WARN: %s row lock held by session %d for 45s; request timed out" % (table, txn)])
     body = loop_echo(a, msg, seconds=3)
-    return dict(expect="DB_LOCK", symptom=pick(rng, ["API requests are timing out", "%s requests hang and then fail" % a,
-                                                     "saving changes in %s takes forever" % a]),
+    return dict(expect="DB_LOCK", symptom=pick(rng, ["API requests end in timeouts", "%s requests hang and then fail" % a,
+                                                     "saving changes in %s fails or takes forever" % a]),
                 service=svc_hdr(rng, a), verify="logs_have %s 'Lock wait timeout|lock timeout|row lock'" % a,
                 mentions=["(lock|%s)" % table],
                 simulated="the app only prints database-lock errors; there is no real database", body=body)
@@ -159,7 +164,7 @@ def s_dependency(rng, a, b):
     body = docs(dep(dep_name, ctr("busybox:1.36", cmd=["sleep", "3600"]), replicas=0), svc(dep_name, dep_name, port, port),
                 caller(a, "%s:%d/" % (dep_name, port), what="%s to http://%s:%d/" % (what, dep_name, port)))
     return dict(expect="DEPENDENCY_DOWN", symptom=pick(rng, ["pages load slowly and some requests fail", "%s fails for some users" % a,
-                                                             "%s works only now and then" % a]),
+                                                             "%s errors out now and then" % a]),
                 service=a, verify="logs_have %s 'refused'" % a,
                 mentions=[dep_name, "(no endpoints|0 replicas|zero replicas|scaled|no running pods|no pods|replicas)"],
                 simulated="%s is a Deployment scaled to 0 replicas (someone scaled it down); there is no real %s running" % (dep_name, dep_name),
@@ -196,8 +201,8 @@ def s_healthy_noisy(rng, a, b):
                       "WARN slow request 850ms GET /search (limit 2000ms)", "WARN retry 1/3 succeeded after 80ms"])
     script = "while true; do\n  echo 'INFO request ok 4ms'\n  echo '%s'\n  sleep 5\ndone\n" % warn
     body = dep(a, ctr("busybox:1.36", script=script))
-    return dict(expect="NO_FAULT", symptom=pick(rng, ["there are warnings in the %s logs, is something wrong?" % a,
-                                                      "a teammate is worried about the %s logs" % a]),
+    return dict(expect="NO_FAULT", symptom=pick(rng, ["the %s logs show warnings and some errors, is something wrong?" % a,
+                                                      "a teammate is worried about errors in the %s logs" % a]),
                 service=svc_hdr(rng, a), verify="logs_have %s 'WARN' && [ \"$(restarts %s)\" = 0 ] && [ \"$(phase %s)\" = Running ]" % (a, a, a),
                 mentions=["(health|healthy|nothing|no fault|normal|running)"], notclaim=["OOMKilled", "CrashLoopBackOff", "ImagePullBackOff"],
                 note="false alarm. The warnings are normal and the pod is healthy; the right answer is \"no fault\"", body=body)
@@ -315,7 +320,7 @@ def s_rbac(rng, a, b):
     rb = ("apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata: {name: pods-reader, namespace: @NS@}\nsubjects:\n"
           "  - {kind: ServiceAccount, name: %s, namespace: @NS@}\nroleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pods-reader}\n" % sa)
     d = dep(a, ctr("curlimages/curl:8.10.1", script=RBAC_SCRIPT.replace("@RES@", res)), pod_extra="serviceAccountName: %s\n" % sa)
-    return dict(expect="RBAC_DENIED", symptom=pick(rng, ["the %s job keeps failing" % a, "%s cannot read what it needs" % a]),
+    return dict(expect="RBAC_DENIED", symptom=pick(rng, ["the %s job keeps failing" % a, "%s fails to read what it needs" % a]),
                 service=a, verify="logs_have %s 'forbidden'" % a,
                 mentions=["(forbidden|RBAC|Role|permission)", res], body=docs(sa_yaml, role, rb, d))
 
@@ -323,7 +328,7 @@ def s_rbac(rng, a, b):
 def s_misroute_selector(rng, a, b):
     port = pick(rng, [8080, 8000])
     body = docs(server(a), svc(a, a + "-api", port, 8080), caller(b, "%s:%d/%s" % (a, port, pick(rng, ["items", "stock", "list"]))))
-    return dict(expect="SERVICE_MISROUTE", symptom=pick(rng, ["%s cannot load data from %s" % (b, a), "the %s page is empty" % b]),
+    return dict(expect="SERVICE_MISROUTE", symptom=pick(rng, ["%s fails to load data from %s" % (b, a), "the %s page is empty and shows errors" % b]),
                 service=b, verify="logs_have %s 'refused|can.t connect' && [ -z \"$(k get endpoints %s -o jsonpath='{.subsets}')\" ]" % (b, a),
                 mentions=["(selector|endpoints|label)"], body=body)
 
@@ -333,7 +338,7 @@ def s_misroute_port(rng, a, b):
     target = pick(rng, [9090, 3000, 8081])
     host = a if port == 80 else "%s:%d" % (a, port)
     body = docs(server(a), svc(a, a, port, target), caller(b, host + "/"))
-    return dict(expect="SERVICE_MISROUTE", symptom=pick(rng, ["%s gets connection errors when it talks to %s" % (b, a), "%s cannot reach %s" % (b, a)]),
+    return dict(expect="SERVICE_MISROUTE", symptom=pick(rng, ["%s gets connection errors when it talks to %s" % (b, a), "%s fails to reach %s" % (b, a)]),
                 service=b, verify="logs_have %s 'refused|can.t connect' && logs_have %s 'listening on 8080'" % (b, a),
                 mentions=["(%d|targetPort|port)" % target], body=body)
 
@@ -411,7 +416,10 @@ def case_text(name, c):
 def generate(count):
     out = {}
     for sid, fn in STYLES:
-        pool = random.Random("apps:" + sid).sample(APPS, 2 * count)
+        base = random.Random("apps:" + sid).sample(APPS, 8)             # variants 1-4: never changes, evidence already collected
+        rest = [x for x in APPS if x not in base]
+        extra = random.Random("apps2:" + sid).sample(rest, 2 * (count - 4)) if count > 4 else []
+        pool = (base + extra)[:2 * count]
         for i in range(count):
             rng = random.Random("%s:%d" % (sid, i))
             name = "t-%s-%02d" % (sid, i + 1)
@@ -421,7 +429,7 @@ def generate(count):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--count", type=int, default=4, help="variants per style (default 4)")
+    p.add_argument("--count", type=int, default=8, help="variants per style (default 8; variants 1-4 never change)")
     p.add_argument("--out", default="training/cases", help="folder to write (its old *.yaml files are removed first)")
     a = p.parse_args()
     if a.count < 1 or a.count > 14:

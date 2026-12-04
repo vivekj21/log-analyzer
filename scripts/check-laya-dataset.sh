@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Checks scripts/build_laya_dataset.py on small made-up evidence (no cluster, no network). Run by `make ci`.
+# It must: remove everything that gives the answer away without being evidence (namespace, node, pod hash, IP),
+# keep what points at the cause, keep the text short, leave out a training row whose cause needs logs that were not saved,
+# keep every exam row, and split valid from train by variant number.
+set -u
+cd "$(dirname "$0")/.."
+FAILED=0; fail() { echo "CHECK FAILED: $*"; FAILED=1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mk() { # dir case truth symptom   (then the files are written by the caller)
+  mkdir -p "$1/$2"; printf '%s\n' "$3" > "$1/$2/truth.txt"; printf '%s\n' "$4" > "$1/$2/symptom.txt"; }
+POD='NAME                         READY   STATUS      RESTARTS      AGE    IP          NODE                          NOMINATED NODE   READINESS GATES
+cart-b4667f598-ggqqm         0/1     OOMKilled   4 (67s ago)   2m4s   10.42.0.8   k3d-la-acc-3488692-server-0   <none>           <none>'
+EV='LAST SEEN   TYPE      REASON              OBJECT                      MESSAGE
+2m4s        Normal    Scheduled           pod/cart-b4667f598-ggqqm    Successfully assigned la-acc-t-oom-01/cart-b4667f598-ggqqm to k3d-la-acc-3488692-server-0
+2m4s        Warning   FailedCreatePodSandBox   pod/cart-b4667f598-ggqqm   Failed to create pod sandbox: rpc error: failed to setup network for sandbox
+1m          Warning   BackOff             pod/cart-b4667f598-ggqqm    Back-off restarting failed container app in pod cart-ggqqm_la-acc-t-oom-01(7ad95fad-032f-44aa-a5e4-5200f8f57650)'
+for v in 1 2 3 4; do
+  c=t-oom-0$v; mk "$T/train" $c OOM_KILLED "the pod keeps restarting"
+  printf '%s\n' "$POD" > "$T/train/$c/01-list_pods.txt"; printf '%s\n' "$EV" > "$T/train/$c/02-get_events.txt"
+done
+# a lock case with no logs saved: must be left out of training
+mk "$T/train" t-dblock-01 DB_LOCK "requests fail"; printf '%s\n' "$POD" > "$T/train/t-dblock-01/01-list_pods.txt"
+# one with logs: must stay, and its repeated log lines must be collapsed
+mk "$T/train" t-dblock-02 DB_LOCK "requests fail"; printf '%s\n' "$POD" > "$T/train/t-dblock-02/01-list_pods.txt"
+for i in 1 2 3 4 5; do echo "10:00:0$i ERROR: Lock wait timeout exceeded (table orders)"; done > "$T/train/t-dblock-02/02-get_pod_logs.txt"
+# exam: the namespace holds the case name; one needs logs and has none (stays in the exam)
+mk "$T/exam" oom OOM_KILLED "pod restarts"; printf '%s\n' "$POD" > "$T/exam/oom/01-list_pods.txt"; sed 's/t-oom-01/oom/g' <<< "$EV" > "$T/exam/oom/02-get_events.txt"
+mk "$T/exam" dblock DB_LOCK "requests fail"; printf '%s\n' "$POD" > "$T/exam/dblock/01-list_pods.txt"
+
+out=$(python3 scripts/build_laya_dataset.py --train-evidence "$T/train" --exam-evidence "$T/exam" --no-exam-check --out "$T/out" 2>&1) || { echo "$out"; fail "the builder failed"; }
+for f in train valid exam meta; do [ -s "$T/out/$f.csv" ] || fail "$f.csv was not written"; done
+cat "$T/out/train.csv" "$T/out/valid.csv" "$T/out/exam.csv" > "$T/all.txt"
+for bad in "la-acc" "3488692" "10.42.0.8" "b4667f598" "7ad95fad" "t-oom-0"; do grep -q -- "$bad" "$T/all.txt" && fail "the text still contains '$bad'"; done
+grep -q "OOMKilled" "$T/out/train.csv" || fail "the pod status OOMKilled was lost"
+grep -q "FailedCreatePodSandBox" "$T/all.txt" && fail "start-up noise (sandbox network) was kept"
+grep -q "Scheduled" "$T/all.txt" && fail "a routine event was kept"
+grep -q "(x5)" "$T/all.txt" || fail "repeated log lines were not collapsed"
+grep -q "t-dblock-01" "$T/out/meta.csv" && fail "a lock case with no logs was not left out of training"
+grep -q "^exam.csv,dblock," "$T/out/meta.csv" || fail "an exam row was dropped (the exam must stay complete)"
+# 4 variants of one style: the newest one goes to valid, the others to train
+[ "$(grep -c '^valid.csv,t-oom-' "$T/out/meta.csv")" = 1 ] && grep -q '^valid.csv,t-oom-04,' "$T/out/meta.csv" || fail "valid is not the highest-numbered variant"
+# a case that is in both sets is refused
+cp -r "$T/exam/oom" "$T/train/oom"
+python3 scripts/build_laya_dataset.py --train-evidence "$T/train" --exam-evidence "$T/exam" --no-exam-check --out "$T/out2" > /dev/null 2>&1 && fail "a case in both train and exam was accepted"
+rm -rf "$T/train/oom"
+python3 scripts/build_laya_dataset.py --train-evidence "$T/train" --exam-evidence "$T/exam" --out "$T/out3" > /dev/null 2>&1 && fail "a partial exam (not every accuracy case) was accepted"
+# nothing longer than the limit
+awk -F, 'NR>1 && length($0) > 2400 {bad=1} END {exit bad}' "$T/out/train.csv" || fail "a row is longer than the limit"
+[ "$FAILED" = 0 ] && echo "check-laya-dataset: OK (answer-giving names removed, evidence kept, noise and repeats cut, no-evidence rows left out, exam kept whole, valid split by variant)" || exit 1

@@ -1,5 +1,5 @@
 # expect: DB_LOCK
-# symptom: API requests are timing out
+# symptom: API requests end in timeouts
 # set: train
 # service: -
 # verify: logs_have importer 'Lock wait timeout|lock timeout|row lock'

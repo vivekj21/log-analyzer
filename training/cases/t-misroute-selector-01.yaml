@@ -1,5 +1,5 @@
 # expect: SERVICE_MISROUTE
-# symptom: the invoicer page is empty
+# symptom: the invoicer page is empty and shows errors
 # set: train
 # service: invoicer
 # verify: logs_have invoicer 'refused|can.t connect' && [ -z "$(k get endpoints translator -o jsonpath='{.subsets}')" ]

@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: cart restarts again and again
+# set: train
+# service: cart
+# verify: reasons_have cart 'OOMKilled' || exit_code_is cart 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: la-acc-t-oom-06}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "256M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 50Mi}

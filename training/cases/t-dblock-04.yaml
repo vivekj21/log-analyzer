@@ -1,5 +1,5 @@
 # expect: DB_LOCK
-# symptom: saving changes in catalog takes forever
+# symptom: saving changes in catalog fails or takes forever
 # set: train
 # service: -
 # verify: logs_have catalog 'Lock wait timeout|lock timeout|row lock'
