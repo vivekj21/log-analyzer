@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting and being killed
+# set: train
+# service: geocoder
+# verify: reasons_have geocoder 'OOMKilled' || exit_code_is geocoder 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-oom-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "300M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 50Mi}

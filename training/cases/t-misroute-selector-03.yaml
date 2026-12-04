@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the catalog page is empty
+# set: train
+# service: catalog
+# verify: logs_have catalog 'refused|can.t connect' && [ -z "$(k get endpoints cart -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: la-acc-t-misroute-selector-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cart, namespace: la-acc-t-misroute-selector-03}
+spec:
+  selector: {app: cart-api}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-t-misroute-selector-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://cart:8080/stock failed: $(wget -q -T 3 -O- http://cart:8080/stock 2>&1 | head -c 150)"
+                sleep 5
+              done

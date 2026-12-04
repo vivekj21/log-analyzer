@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff right after deploy
+# set: train
+# service: loyalty
+# verify: logs_have loyalty 'SMTP_HOST' && [ "$(restarts loyalty)" -ge 1 ]
+# must-mention: SMTP_HOST
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loyalty, namespace: la-acc-t-crash-missing-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: loyalty}}
+  template:
+    metadata: {labels: {app: loyalty}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'panic: cannot load configuration: environment variable SMTP_HOST is empty' >&2; exit 1"]

@@ -15,9 +15,11 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 - A log file over 256 MiB given to `--log-file` is refused with a command to cut it down, instead of being read whole into memory.
 - A "bad configuration" answer that quotes no evidence at all now also becomes "cannot tell", with the model's guess kept in the notes. Until now only an answer whose quotes came from the wrong place was stopped, and one with no quote was kept at lower confidence. That did not match what 0.3.0 says. The published accuracy scorecard predates this change.
 
+- `make commit-results` now refuses a scorecard that has no model column. Before, a run where the model's API key was not set in the shell (so only the free rule-based baseline ran) could be committed and pushed as a "full run".
 **New**
 - `--save-tool-output DIR`: also saves the masked tool output of a cluster investigation, one numbered file per tool call, in a new or empty folder only you can read. The end-of-run note says where it went. It is refused with `--log-file` and with `--server`, and a folder that already has files is refused before anything runs.
 - `make accuracy` now keeps the rule-based run's tool output and the true causes for it (`ACC_SAVE=0` keeps `accuracy/RESULTS.md` untouched), and `make laya-probe` tests a local classifier on that data for free. Laya was tested this way and not adopted: see docs/LAYA.md.
+- `training/`: a separate experiment, not part of the product. `make gen-training-cases` writes 108 labelled broken apps (27 styles x 4 variants, all 16 categories, none of them an accuracy case), `make check-training-cases` checks them for free (it is part of `make ci`), and `make training-evidence` runs them in batches and keeps the tool output and the true cause of each, with no model and no key. A run on any other folder of cases never writes `accuracy/RESULTS.md`. See training/README.md.
 
 ## 0.3.0
 

@@ -1,0 +1,32 @@
+# expect: QUOTA_EXCEEDED
+# symptom: the deployment shows 0/2 and no pods
+# set: train
+# service: profile
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+# must-mention: memory
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: mem-cap, namespace: la-acc-t-quota-memory-03}
+spec:
+  hard: {requests.memory: 64Mi, limits.memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile, namespace: la-acc-t-quota-memory-03}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: profile}}
+  template:
+    metadata: {labels: {app: profile}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO profile working'; sleep 5; done
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 256Mi}

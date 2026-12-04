@@ -5,11 +5,13 @@
 #  - a "# verify:" line with a syntax error or a misspelled helper
 #  - a manifest that touches anything outside its own namespaces (cluster-wide objects, other cases' namespaces)
 #  - the category list in the Go code, the prompt and accuracy/README.md disagreeing
-#  - a category with no case at all, or no held-out case
+#  - a category with no case at all, or no held-out case (a training folder needs only the first: every case "# set: train")
 set -u
 cd "$(dirname "$0")/.."
 . scripts/case-lib.sh
 DIR="${ACC_CASES_DIR:-accuracy/cases}"; CASES_DIR="$DIR"
+# Any folder other than accuracy/cases is a training folder (training/cases): its cases are "# set: train" and it needs no held-out case.
+TRAINING=0; [ "$DIR" = accuracy/cases ] || TRAINING=1
 FAILED=0
 fail() { echo "CHECK FAILED: $*"; FAILED=1; }
 
@@ -27,7 +29,11 @@ for f in "$DIR"/*.yaml; do
   exp=$(case_meta "$c" expect); set=$(case_meta "$c" set); sym=$(case_meta "$c" symptom); ver=$(case_meta "$c" verify)
   echo "$CODE" | grep -qx "$exp" || fail "$c: '# expect: $exp' is not a known category"
   ALLEXPECT="$ALLEXPECT $exp:$set"
-  case "$set" in dev) dev=$((dev+1));; heldout) held=$((held+1));; *) fail "$c: '# set:' must be dev or heldout";; esac
+  if [ "$TRAINING" = 1 ]; then
+    [ "$set" = train ] && dev=$((dev+1)) || fail "$c: in a training folder '# set:' must be train"
+  else
+    case "$set" in dev) dev=$((dev+1));; heldout) held=$((held+1));; *) fail "$c: '# set:' must be dev or heldout";; esac
+  fi
   [ -n "$sym" ] || fail "$c: no '# symptom:' line"
   [ -n "$ver" ] || fail "$c: no '# verify:' line"
   [ "$(grep -c '^# expect:' "$f")" = 1 ] && [ "$(grep -c '^# set:' "$f")" = 1 ] && [ "$(grep -c '^# verify:' "$f")" = 1 ] || fail "$c: '# expect:', '# set:' and '# verify:' must each appear exactly once"
@@ -63,5 +69,8 @@ done
 
 # 3. coverage
 for c in $CODE; do grep -q " $c:" <<< " $ALLEXPECT" || fail "category $c has no case"; done
-[ "$held" -ge 1 ] || fail "no held-out case"
-[ "$FAILED" = 0 ] && echo "check-cases: OK ($n cases: $dev dev, $held held-out; $(echo "$CODE" | wc -l) categories, each with at least one case)" || exit 1
+[ "$TRAINING" = 1 ] || [ "$held" -ge 1 ] || fail "no held-out case"
+if [ "$FAILED" = 0 ]; then
+  if [ "$TRAINING" = 1 ]; then echo "check-cases: OK ($n training cases; $(echo "$CODE" | wc -l) categories, each with at least one case)"
+  else echo "check-cases: OK ($n cases: $dev dev, $held held-out; $(echo "$CODE" | wc -l) categories, each with at least one case)"; fi
+else exit 1; fi

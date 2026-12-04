@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the invoicer page is empty
+# set: train
+# service: invoicer
+# verify: logs_have invoicer 'refused|can.t connect' && [ -z "$(k get endpoints translator -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: translator, namespace: la-acc-t-misroute-selector-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: translator}}
+  template:
+    metadata: {labels: {app: translator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: translator, namespace: la-acc-t-misroute-selector-01}
+spec:
+  selector: {app: translator-api}
+  ports: [{port: 8000, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-misroute-selector-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://translator:8000/list failed: $(wget -q -T 3 -O- http://translator:8000/list 2>&1 | head -c 150)"
+                sleep 5
+              done

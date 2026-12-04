@@ -4,10 +4,10 @@ EVAL_OUT ?= /tmp/log-analyzer-eval-offline.json
 IMAGE ?= log-analyzer
 VERSION ?= 0.3.0
 
-.PHONY: laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
+.PHONY: gen-training-cases check-training-cases training-evidence laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
 # Everything GitHub runs. Needs no API key and makes no paid calls.
-ci: eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
+ci: eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
 
 fmt-check:
 > @test -z "$$(gofmt -l .)" || { echo "gofmt needed for:"; gofmt -l .; exit 1; }
@@ -97,6 +97,16 @@ check-helm-masking:
 
 check-cases:
 > ./scripts/check-cases.sh
+
+# The Laya training experiment (training/README.md): write the training cases, check them, run them and keep their tool output.
+gen-training-cases:
+> python3 scripts/gen_training_cases.py
+
+check-training-cases:
+> ./scripts/check-training-cases.sh
+
+training-evidence:
+> ./scripts/training-evidence.sh
 
 validate-cases:
 > ACC_VALIDATE_ONLY=1 ./scripts/accuracy.sh

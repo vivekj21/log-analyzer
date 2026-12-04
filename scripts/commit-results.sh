@@ -4,6 +4,7 @@
 #   - RESULTS.md did not change since the last commit
 #   - the run was partial ("Partial run") or a case was not scored ("Not scored")
 #   - any table cell shows a failed run (⛔)
+#   - the table has no model column (only the free rule-based baseline ran: no model service was tested, for example because its key was not set in this shell)
 # MAKE and RESULTS_FILE can be set (used by the CI check).
 set -u
 cd "$(dirname "$0")/.."
@@ -14,6 +15,7 @@ refuse() { echo "NOT COMMITTED: $*"; exit 1; }
 git diff --quiet HEAD -- "$F" 2>/dev/null && refuse "$F is the same as the last commit. Run a full: make accuracy"
 grep -qF "Partial run" "$F" && refuse "the scorecard is from a partial run. Run a full: make accuracy"
 grep -qF "Not scored" "$F" && refuse "some cases were not scored (their fault did not show up). Run again: make accuracy"
+grep -qxF '| App | Set | Known cause | Rule-based model |' "$F" && refuse "the scorecard has no model column: only the rule-based baseline ran, so no model was tested (is the API key exported in this shell? look for \"skipping\" at the top of the run). Run again: make accuracy"
 grep -E '^\|.*⛔' "$F" >/dev/null && refuse "some runs failed (⛔ in the table). Run again: make accuracy (answers that worked are reused)"
 ${MAKE:-make} check-accuracy-report || refuse "make check-accuracy-report failed"
 

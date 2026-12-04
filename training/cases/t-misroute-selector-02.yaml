@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: pricing cannot load data from recommender
+# set: train
+# service: pricing
+# verify: logs_have pricing 'refused|can.t connect' && [ -z "$(k get endpoints recommender -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-misroute-selector-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: recommender, namespace: la-acc-t-misroute-selector-02}
+spec:
+  selector: {app: recommender-api}
+  ports: [{port: 8000, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pricing, namespace: la-acc-t-misroute-selector-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pricing}}
+  template:
+    metadata: {labels: {app: pricing}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://recommender:8000/list failed: $(wget -q -T 3 -O- http://recommender:8000/list 2>&1 | head -c 150)"
+                sleep 5
+              done

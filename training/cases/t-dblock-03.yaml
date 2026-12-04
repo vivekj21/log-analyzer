@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: fraudcheck requests hang and then fail
+# set: train
+# service: fraudcheck
+# verify: logs_have fraudcheck 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|ledger_entries)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fraudcheck, namespace: la-acc-t-dblock-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fraudcheck}}
+  template:
+    metadata: {labels: {app: fraudcheck}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'ERROR: canceling statement due to lock timeout (relation "ledger_entries", blocked by process 9405)'; sleep 3; done

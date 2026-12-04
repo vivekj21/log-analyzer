@@ -12,7 +12,7 @@
 #                   A case whose fault does not show up is NOT scored (it is listed as "not scored"), so a broken test app never counts against a model.
 #   ACC_VERIFY=0    skip that check
 #   ACC_VALIDATE_ONLY=1  only start the apps and check that every fault shows up. No model is called, no key is needed. (make validate-cases)
-#   ACC_CASES_DIR   where the case files are (default accuracy/cases)
+#   ACC_CASES_DIR   where the case files are (default accuracy/cases). A run on another folder never writes accuracy/RESULTS.md.
 #   K3D_CLUSTER=x   use this existing cluster instead of a throwaway one
 #   ACC_TIMEOUT=4m  time allowed for one answer (a slow or rate-limited service may need more, e.g. 10m)
 #   ACC_SLOW="groq" labels (from ACC_MODELS) that get a pause of ACC_PAUSE seconds after each answer,
@@ -305,7 +305,8 @@ wait
 cat "$OUT"/rows/* > "$R"
 
 TOTAL=$((N*REPEAT))
-if [ -n "${ACC_CASES:-}" ] || [ "${ACC_SAVE:-1}" = 0 ]; then DEST="$OUT/partial-results.md"; else DEST=accuracy/RESULTS.md; fi
+# a run on another folder of cases (the training cases) never overwrites the published scorecard
+if [ -n "${ACC_CASES:-}" ] || [ "${ACC_SAVE:-1}" = 0 ] || [ "$CASES_DIR" != accuracy/cases ]; then DEST="$OUT/partial-results.md"; else DEST=accuracy/RESULTS.md; fi
 ERRFILE="$OUT/errors.txt"
 REUSED_NOTE=""
 if [ -s "$OUT/reused.txt" ]; then
@@ -327,4 +328,4 @@ fi
 echo "== the whole run took $(( (SECONDS + 59) / 60 )) min"
 echo "logs saved in $OUT; table written to $DEST"
 echo "tool output of every case kept in $OUT/evidence (next, for a free second opinion test: make laya-probe)"
-if [ -z "${ACC_CASES:-}" ] && [ "${ACC_SAVE:-1}" != 0 ]; then echo "full run: to publish this scorecard, run: make commit-results   (it refuses a scorecard with failed cells)"; fi
+if [ -z "${ACC_CASES:-}" ] && [ "${ACC_SAVE:-1}" != 0 ] && [ "$CASES_DIR" = accuracy/cases ]; then echo "full run: to publish this scorecard, run: make commit-results   (it refuses a scorecard with failed cells)"; fi

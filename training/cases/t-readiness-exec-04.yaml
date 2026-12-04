@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: ingest is Running but not ready
+# set: train
+# service: ingest
+# verify: [ "$(phase ingest)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingest, namespace: la-acc-t-readiness-exec-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ingest}}
+  template:
+    metadata: {labels: {app: ingest}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started, listening'; sleep 3600"]
+          readinessProbe:
+            exec: {command: ["cat", "/tmp/healthy"]}
+            periodSeconds: 5

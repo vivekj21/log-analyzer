@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: API requests are timing out
+# set: train
+# service: -
+# verify: logs_have importer 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|carts)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer, namespace: la-acc-t-dblock-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'ERROR: query failed: Lock wait timeout exceeded; try restarting transaction (table carts, waiting on transaction 6220)'; sleep 3; done

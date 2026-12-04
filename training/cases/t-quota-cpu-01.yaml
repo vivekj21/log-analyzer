@@ -1,0 +1,32 @@
+# expect: QUOTA_EXCEEDED
+# symptom: the deployment has no pods at all
+# set: train
+# service: invoicer
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+# must-mention: cpu
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: compute-cap, namespace: la-acc-t-quota-cpu-01}
+spec:
+  hard: {requests.cpu: 100m, limits.cpu: 200m}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-quota-cpu-01}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO invoicer working'; sleep 5; done
+          resources:
+            requests: {cpu: 300m}
+            limits: {cpu: 500m}

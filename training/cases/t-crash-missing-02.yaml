@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: indexer keeps crashing since the last release
+# set: train
+# service: -
+# verify: logs_have indexer 'REDIS_HOST' && [ "$(restarts indexer)" -ge 1 ]
+# must-mention: REDIS_HOST
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: indexer, namespace: la-acc-t-crash-missing-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: indexer}}
+  template:
+    metadata: {labels: {app: indexer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'FATAL: required setting REDIS_HOST is missing, invalid configuration' >&2; exit 78"]

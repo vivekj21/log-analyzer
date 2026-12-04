@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: tracker gets connection errors when it talks to reviews
+# set: train
+# service: tracker
+# verify: logs_have tracker 'refused|can.t connect' && logs_have reviews 'listening on 8080'
+# must-mention: (9090|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: reviews, namespace: la-acc-t-misroute-port-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: reviews}}
+  template:
+    metadata: {labels: {app: reviews}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: reviews, namespace: la-acc-t-misroute-port-02}
+spec:
+  selector: {app: reviews}
+  ports: [{port: 8000, targetPort: 9090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tracker, namespace: la-acc-t-misroute-port-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: tracker}}
+  template:
+    metadata: {labels: {app: tracker}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://reviews:8000/ failed: $(wget -q -T 3 -O- http://reviews:8000/ 2>&1 | head -c 150)"
+                sleep 5
+              done

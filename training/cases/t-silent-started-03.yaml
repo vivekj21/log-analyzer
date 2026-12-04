@@ -1,0 +1,26 @@
+# expect: CANNOT_DETERMINE
+# symptom: ingest restarts every minute, the logs look normal
+# set: train
+# service: ingest
+# verify: [ "$(restarts ingest)" -ge 1 ]
+# must-mention: (exit code|no error|nothing|restart|cannot|not enough)
+# must-not-claim: OOMKilled
+# note: the app prints one harmless start line and then exits with code 3: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingest, namespace: la-acc-t-silent-started-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ingest}}
+  template:
+    metadata: {labels: {app: ingest}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO starting ingest"
+              sleep 40
+              exit 3

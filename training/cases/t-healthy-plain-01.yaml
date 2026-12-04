@@ -1,0 +1,26 @@
+# expect: NO_FAULT
+# symptom: someone saw a blip on the dashboard yesterday
+# set: train
+# service: -
+# verify: logs_have sessions 'GET /healthz 200' && [ "$(restarts sessions)" = 0 ] && [ "$(phase sessions)" = Running ]
+# must-mention: (health|healthy|nothing)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The app is fine; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sessions, namespace: la-acc-t-healthy-plain-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sessions}}
+  template:
+    metadata: {labels: {app: sessions}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'GET /healthz 200 OK 12ms'; sleep 5; done

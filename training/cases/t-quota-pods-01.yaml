@@ -1,0 +1,28 @@
+# expect: QUOTA_EXCEEDED
+# symptom: scaling fraudcheck up did not add all the pods
+# set: train
+# service: fraudcheck
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: pod-cap, namespace: la-acc-t-quota-pods-01}
+spec:
+  hard: {pods: "2"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fraudcheck, namespace: la-acc-t-quota-pods-01}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: fraudcheck}}
+  template:
+    metadata: {labels: {app: fraudcheck}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO fraudcheck processing queue'; sleep 5; done

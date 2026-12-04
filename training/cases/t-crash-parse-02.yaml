@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: webhooks crashes on start after a config change
+# set: train
+# service: webhooks
+# verify: logs_have webhooks '/config/settings.json' && [ "$(restarts webhooks)" -ge 1 ]
+# must-mention: /config/settings.json
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webhooks, namespace: la-acc-t-crash-parse-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: webhooks}}
+  template:
+    metadata: {labels: {app: webhooks}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'FATAL: cannot parse /config/settings.json: yaml: line 27: did not find expected key' >&2; exit 1"]

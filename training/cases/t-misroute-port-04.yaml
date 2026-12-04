@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: notifier cannot reach translator
+# set: train
+# service: notifier
+# verify: logs_have notifier 'refused|can.t connect' && logs_have translator 'listening on 8080'
+# must-mention: (3000|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: translator, namespace: la-acc-t-misroute-port-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: translator}}
+  template:
+    metadata: {labels: {app: translator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: translator, namespace: la-acc-t-misroute-port-04}
+spec:
+  selector: {app: translator}
+  ports: [{port: 80, targetPort: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notifier, namespace: la-acc-t-misroute-port-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata: {labels: {app: notifier}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://translator/ failed: $(wget -q -T 3 -O- http://translator/ 2>&1 | head -c 150)"
+                sleep 5
+              done

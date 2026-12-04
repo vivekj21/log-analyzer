@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting and being killed
+# set: train
+# service: coupons
+# verify: reasons_have coupons 'OOMKilled' || exit_code_is coupons 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: coupons, namespace: la-acc-t-oom-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: coupons}}
+  template:
+    metadata: {labels: {app: coupons}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "150M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 30Mi}

@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting and being killed
+# set: train
+# service: importer
+# verify: reasons_have importer 'OOMKilled' || exit_code_is importer 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer, namespace: la-acc-t-oom-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "256M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 30Mi}

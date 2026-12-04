@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: saving changes in cart takes forever
+# set: train
+# service: cart
+# verify: logs_have cart 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|sessions)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: la-acc-t-dblock-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'ERROR: query failed: Lock wait timeout exceeded; try restarting transaction (table sessions, waiting on transaction 9178)'; sleep 3; done

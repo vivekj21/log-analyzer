@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: the fraudcheck pod restarts every minute or so
+# set: train
+# service: fraudcheck
+# verify: [ "$(restarts fraudcheck)" -ge 1 ]
+# must-mention: (exit code|no logs|empty|restart|cannot|not enough|nothing)
+# must-not-claim: OOMKilled
+# note: the app exits with code 1 and prints nothing: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fraudcheck, namespace: la-acc-t-silent-exit-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fraudcheck}}
+  template:
+    metadata: {labels: {app: fraudcheck}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 40
+              exit 1

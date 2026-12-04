@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: pod stuck and never starts
+# set: train
+# service: importer
+# verify: reasons_have importer 'ImagePullBackOff|ErrImagePull'
+# must-mention: mirror.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer, namespace: la-acc-t-image-02}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      containers:
+        - name: app
+          image: mirror.invalid/platform/importer:1.0

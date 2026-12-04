@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff right after deploy
+# set: train
+# service: -
+# verify: logs_have ingest 'DATABASE_URL' && [ "$(restarts ingest)" -ge 1 ]
+# must-mention: DATABASE_URL
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ingest, namespace: la-acc-t-crash-missing-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ingest}}
+  template:
+    metadata: {labels: {app: ingest}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'FATAL: required setting DATABASE_URL is missing, invalid configuration' >&2; exit 1"]

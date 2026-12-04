@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the sessions page is empty
+# set: train
+# service: sessions
+# verify: logs_have sessions 'refused|can.t connect' && [ -z "$(k get endpoints checkout -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout, namespace: la-acc-t-misroute-selector-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: checkout, namespace: la-acc-t-misroute-selector-04}
+spec:
+  selector: {app: checkout-api}
+  ports: [{port: 8000, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sessions, namespace: la-acc-t-misroute-selector-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sessions}}
+  template:
+    metadata: {labels: {app: sessions}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://checkout:8000/stock failed: $(wget -q -T 3 -O- http://checkout:8000/stock 2>&1 | head -c 150)"
+                sleep 5
+              done

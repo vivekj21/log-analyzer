@@ -1,0 +1,45 @@
+# expect: RBAC_DENIED
+# symptom: the translator job keeps failing
+# set: train
+# service: translator
+# verify: logs_have translator 'forbidden'
+# must-mention: (forbidden|RBAC|Role|permission)
+# must-mention: persistentvolumeclaims
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: translator-sa, namespace: la-acc-t-rbac-04}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: pods-reader, namespace: la-acc-t-rbac-04}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: pods-reader, namespace: la-acc-t-rbac-04}
+subjects:
+  - {kind: ServiceAccount, name: translator-sa, namespace: la-acc-t-rbac-04}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pods-reader}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: translator, namespace: la-acc-t-rbac-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: translator}}
+  template:
+    metadata: {labels: {app: translator}}
+    spec:
+      serviceAccountName: translator-sa
+      containers:
+        - name: app
+          image: curlimages/curl:8.10.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              while true; do
+                echo "$(date +%T) ERROR: reading persistentvolumeclaims failed: $(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/$(cat $SA/namespace)/persistentvolumeclaims | tr '\n' ' ' | tr -s ' ' | cut -c1-400)"
+                sleep 10
+              done

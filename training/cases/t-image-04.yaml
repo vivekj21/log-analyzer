@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the rollout of invoicer never finishes
+# set: train
+# service: invoicer
+# verify: reasons_have invoicer 'ImagePullBackOff|ErrImagePull'
+# must-mention: mirror.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-image-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: mirror.invalid/platform/invoicer:latest

@@ -1,0 +1,28 @@
+# expect: QUOTA_EXCEEDED
+# symptom: scaling checkout up did not add all the pods
+# set: train
+# service: checkout
+# verify: has_event 'exceeded quota'
+# must-mention: quota
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: pod-cap, namespace: la-acc-t-quota-pods-04}
+spec:
+  hard: {pods: "2"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout, namespace: la-acc-t-quota-pods-04}
+spec:
+  replicas: 4
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'INFO checkout processing queue'; sleep 5; done

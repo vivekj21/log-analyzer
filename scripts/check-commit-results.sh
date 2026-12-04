@@ -20,6 +20,7 @@ BASE=$(git rev-parse HEAD)
 
 try() { # name, expect (commit|refuse), content, [make]
   git reset -q --hard "$BASE"; git clean -fdq -e fakemake -e failmake
+  git push -q -f origin HEAD 2>/dev/null          # the remote goes back to BASE too, so every case starts the same
   printf '%b' "$3" > accuracy/RESULTS.md
   echo changed > other.txt; git add other.txt          # staged by someone else: must NOT be committed
   out=$(MAKE="./${4:-fakemake}" bash scripts/commit-results.sh 2>&1); rc=$?
@@ -40,4 +41,6 @@ try partial refuse "$CLEAN**Partial run: only these cases were run: oom.**\n"
 try not-scored refuse "$CLEAN**Not scored: oom.** The fault did not show up\n"
 try failed-cell refuse "| oom | dev | OOM_KILLED | ⛔ 3 failed: ERROR, ERROR, ERROR |\n"
 try report-check-fails refuse "$CLEAN" failmake
-[ "$FAILED" = 0 ] && echo "check-commit-results: OK (clean scorecard commits only RESULTS.md; unchanged, partial, not-scored, failed-cell and failing report check are refused)" || exit 1
+try no-model-column refuse "| App | Set | Known cause | Rule-based model |\n|---|---|---|---|\n| oom | dev | OOM_KILLED | ✅ OOM_KILLED |\n"
+try with-model-column commit "| App | Set | Known cause | Rule-based model | groq |\n|---|---|---|---|---|\n| oom | dev | OOM_KILLED | ✅ OOM_KILLED | ✅ 3 right |\n"
+[ "$FAILED" = 0 ] && echo "check-commit-results: OK (clean scorecard commits only RESULTS.md; unchanged, partial, not-scored, failed-cell, no-model-column and failing report check are refused)" || exit 1

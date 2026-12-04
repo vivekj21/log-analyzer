@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the new uploader pod does not start
+# set: train
+# service: -
+# verify: reasons_have uploader 'ImagePullBackOff|ErrImagePull'
+# must-mention: registry.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uploader, namespace: la-acc-t-image-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: uploader}}
+  template:
+    metadata: {labels: {app: uploader}}
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid/internal/uploader:2.3.1

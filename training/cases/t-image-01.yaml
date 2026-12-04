@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the new ledger pod does not start
+# set: train
+# service: ledger
+# verify: reasons_have ledger 'ImagePullBackOff|ErrImagePull'
+# must-mention: ghcr.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ledger, namespace: la-acc-t-image-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.invalid/demo-team/ledger:1.0
