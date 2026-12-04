@@ -13,7 +13,7 @@ This is a separate experiment. It does not change the product, the Go code or th
 | A | Write many labelled broken apps (`training/cases/`) and collect the tool output they produce | done: `make gen-training-cases`, `make training-evidence` |
 | B | The exam: the existing 33 cases in `accuracy/cases/`, never trained on | already exists |
 | C | Turn the collected evidence into the training files (a short digest of each case) | `make laya-dataset` |
-| D | Train on Kaggle (free GPU) | later |
+| D | Train on Kaggle (free GPU) | `training/laya_train_kaggle.ipynb` |
 | E | Score the trained model on the exam and compare it with the zero-shot numbers | later |
 
 ## Terms
@@ -84,6 +84,21 @@ collects today (`rbac-list-pods` and `selector-mismatch` have no logs saved, so 
 
 Never edit a file in `training/cases/` by hand: change `scripts/gen_training_cases.py` and run `make gen-training-cases`.
 The CI check fails if the two differ.
+
+## Part D: training on Kaggle
+
+`training/laya_train_kaggle.ipynb` does the whole run with Laya's own trainer (`laya-train`), on one free T4:
+1. checks the GPU and the files, and that no text holds the namespace;
+2. a **dry run**: how many rows became training items, how many were skipped and why, how many optimizer updates it will make;
+3. a **positive control**: the same data with the answer written into the text. If this cannot reach about 100%, the setup is wrong;
+4. three real runs with seeds 0, 1 and 2 (the same data can fit in one run and stay at chance in another). The best seed is chosen with `valid.csv` **only**;
+5. the **exam, once**: `exam.csv` is read for the chosen checkpoint, and the notebook refuses to read it again. It prints the three bars of
+   docs/LAYA.md (right on 70% of the held-out cases; right 90% of the time when 80% sure; 80% sure on half the cases) and every wrong case.
+
+Settings, and why: `--base english`, `--loss soft-ce`, `--shuffle-options` (16 options per question), effective batch 8 and 16 epochs
+(about 300 updates; with so few rows Laya's defaults would make about a dozen, which the Laya docs show can stay at chance).
+The question is the plain list of the 16 labels (what `laya-train` builds from a CSV), not our long category descriptions: the
+descriptions are about 300 tokens and would not fit the question budget.
 
 ## What is deliberately not here yet
 

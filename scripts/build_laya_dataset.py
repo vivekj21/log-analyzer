@@ -10,7 +10,7 @@ It writes, in --out:
   train.csv   text,label   the training rows
   valid.csv   text,label   rows held back to calibrate and to check the training (the highest-numbered variants of every style)
   exam.csv    text,label   the 33 accuracy cases. NEVER train on this file: it is the final exam
-  meta.csv    one line per row: file, case, style, variant, set, characters
+  meta.csv    one line per row: file, case, style, variant, characters, set (dev or heldout for the exam rows)
   preview.md  the digest of one case of every style, for a human to read
 
 WHY A DIGEST. Laya's English model reads about 512 tokens (roughly 2,000 characters). The raw tool output of a case is
@@ -216,7 +216,7 @@ def read_cases(base):
             m = re.match(r"^\d\d-(.+)\.txt$", f.name)
             if m and f.is_file():
                 outs.append((m.group(1), f.read_text(encoding="utf-8", errors="replace")))
-        cases.append({"name": d.name, "truth": one("truth.txt"), "symptom": one("symptom.txt"), "outputs": outs})
+        cases.append({"name": d.name, "truth": one("truth.txt"), "symptom": one("symptom.txt"), "set": one("set.txt"), "outputs": outs})
     return cases
 
 
@@ -303,7 +303,7 @@ def main(argv=None):
         if bad:
             problems.append("%s: the text still contains %s" % (c["name"], ", ".join(bad)))
         rows[split].append((c["name"], text, c["truth"]))
-        meta.append((split, c["name"], s, v, len(text)))
+        meta.append((split, c["name"], s, v, len(text), c["set"] if is_exam else "train"))
     if problems:
         sys.exit("a digest would give the answer away:\n  " + "\n  ".join(problems))
 
@@ -317,9 +317,9 @@ def main(argv=None):
                 w.writerow([text, label])
     with open(out / "meta.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["file", "case", "style", "variant", "characters"])
-        for split, name, s, v, n in meta:
-            w.writerow([split + ".csv", name, s, v, n])
+        w.writerow(["file", "case", "style", "variant", "characters", "set"])
+        for split, name, s, v, n, st in meta:
+            w.writerow([split + ".csv", name, s, v, n, st])
     seen, prev = set(), []
     for split, rs in rows.items():
         for name, text, label in rs:
@@ -342,7 +342,7 @@ def main(argv=None):
         print("  exam rows with no logs saved (the text cannot show the cause; they stay in the exam): " + ", ".join(sorted(exam_hard)))
     if skipped:
         print("  left out (the cause shows only in logs and no logs were saved): " + ", ".join(sorted(skipped)))
-    cut = sum(1 for _, _, _, _, n in meta if n >= TOTAL_CHARS)
+    cut = sum(1 for _, _, _, _, n, _ in meta if n >= TOTAL_CHARS)
     print("  rows cut at the %d-character limit: %d of %d" % (TOTAL_CHARS, cut, len(meta)))
     missing = sorted(set(l for _, _, l in rows["exam"]) - set(l for _, _, l in rows["train"] + rows["valid"]))
     if missing:

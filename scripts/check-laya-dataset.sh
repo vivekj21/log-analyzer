@@ -2,7 +2,7 @@
 # Checks scripts/build_laya_dataset.py on small made-up evidence (no cluster, no network). Run by `make ci`.
 # It must: remove everything that gives the answer away without being evidence (namespace, node, pod hash, IP),
 # keep what points at the cause, keep the text short, leave out a training row whose cause needs logs that were not saved,
-# keep every exam row, and split valid from train by variant number.
+# keep every exam row, and split valid from train by variant number; and the Kaggle notebook must be sound.
 set -u
 cd "$(dirname "$0")/.."
 FAILED=0; fail() { echo "CHECK FAILED: $*"; FAILED=1; }
@@ -47,4 +47,21 @@ rm -rf "$T/train/oom"
 python3 scripts/build_laya_dataset.py --train-evidence "$T/train" --exam-evidence "$T/exam" --out "$T/out3" > /dev/null 2>&1 && fail "a partial exam (not every accuracy case) was accepted"
 # nothing longer than the limit
 awk -F, 'NR>1 && length($0) > 2400 {bad=1} END {exit bad}' "$T/out/train.csv" || fail "a row is longer than the limit"
-[ "$FAILED" = 0 ] && echo "check-laya-dataset: OK (answer-giving names removed, evidence kept, noise and repeats cut, no-evidence rows left out, exam kept whole, valid split by variant)" || exit 1
+# the Kaggle notebook: valid JSON, every code cell compiles, the exam can be read only once, the bars function is right
+python3 - <<'PY' || fail "training/laya_train_kaggle.ipynb is broken"
+import ast, json, sys
+nb = json.load(open("training/laya_train_kaggle.ipynb"))
+code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+for c in code:
+    ast.parse(c)
+text = "\n".join(code)
+assert "exam_done.flag" in text and "SystemExit" in text, "the exam can be read more than once"
+ns = {}
+exec(next(c for c in code if "def bars" in c), ns)
+rows = [{"set": "heldout", "truth": "A", "pred": "A", "conf": 0.9}] * 10 + [{"set": "dev", "truth": "A", "pred": "B", "conf": 0.5}] * 10
+b = ns["bars"](rows)
+assert b["held_right"] == 10 and b["sure_n"] == 10 and b["bar1_held_out_accuracy_70"] and b["bar2_sure_right_90"] and b["bar3_sure_on_half"], b
+bad = [{"set": "heldout", "truth": "A", "pred": "B", "conf": 0.95}] * 10
+assert not ns["bars"](bad)["bar1_held_out_accuracy_70"] and not ns["bars"](bad)["bar2_sure_right_90"]
+PY
+[ "$FAILED" = 0 ] && echo "check-laya-dataset: OK (answer-giving names removed, evidence kept, noise and repeats cut, no-evidence rows left out, exam kept whole, valid split by variant; the Kaggle notebook compiles and reads the exam once)" || exit 1
