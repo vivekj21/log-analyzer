@@ -445,6 +445,13 @@ def case_text(name, c):
     return text
 
 
+# Styles with fewer variants than the others (variants 1..N are written, the rest are not).
+# oom-exit: the container ends with exit code 137 and the reason "Error" only when kubelet misses the kernel's OOM event,
+# a race. Variants 1-9 showed that shape; variants 10-12 came out as OOMKilled twice in a row, so the check
+# "no OOMKilled word" refused them. Only what was really collected in the intended shape is kept.
+MAX_VARIANTS = {"oom-exit": 9}
+
+
 def generate(count):
     out = {}
     for sid, fn in STYLES:
@@ -452,7 +459,7 @@ def generate(count):
         rest = [x for x in APPS if x not in base]
         extra = random.Random("apps2:" + sid).sample(rest, 2 * (count - 4)) if count > 4 else []
         pool = (base + extra)[:2 * count]
-        for i in range(count):
+        for i in range(min(count, MAX_VARIANTS.get(sid, count))):
             rng = random.Random("%s:%d" % (sid, i))
             name = "t-%s-%02d" % (sid, i + 1)
             out[name] = case_text(name, fn(rng, pool[2 * i], pool[2 * i + 1]))

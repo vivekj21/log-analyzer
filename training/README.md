@@ -30,7 +30,7 @@ This is a separate experiment. It does not change the product, the Go code or th
 ## How to use it
 
 ```
-make gen-training-cases      # rewrite training/cases/ (348 cases: 29 styles x 12 variants, all 16 categories)
+make gen-training-cases      # rewrite training/cases/ (345 cases: 28 styles x 12 variants and oom-exit x 9, all 16 categories)
 make check-training-cases    # free, no cluster: generator output matches, valid YAML, exams not reused, same checks as accuracy cases
 ACC_CASES_DIR=training/exam2 ACC_CASES_SET=exam2 ACC_CASES="e2-oom-tail e2-dns-typo" ACC_VALIDATE_ONLY=1 ./scripts/accuracy.sh   # optional: does a fault really show up?
 make training-evidence       # run the training cases in batches, keep the evidence in ~/laya-training/evidence/
