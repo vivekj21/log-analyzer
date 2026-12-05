@@ -26,7 +26,7 @@ mkcase a3 heldout true OOM_KILLED -
 mkcase nope dev false OOM_KILLED
 EXP=NO_FAULT mkcase a4 dev true zzz-never-in-the-report      # the fake model answers OOM_KILLED, which is wrong here: no checklist
 NOT=OOM_KILLED mkcase a5 dev true OOM_KILLED                 # the report says OOM_KILLED, which this case forbids
-printf '#!/bin/bash\nif [ "$1" = config ] && [ "$2" = current-context ]; then echo k3d-x; fi\nexit 0\n' > "$T/bin/kubectl"
+printf '#!/bin/bash\nif [ "$1" = config ] && [ "$2" = current-context ]; then echo k3d-x; fi\nif [ "$1" = get ] && [ "$2" = nodes ]; then echo node/k3d-x-server-0; fi\nexit 0\n' > "$T/bin/kubectl"
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/k3d"
 printf '#!/bin/bash\necho k3d-x-server-0\n' > "$T/bin/docker"
 cat > "$T/bin/go" <<'GO'

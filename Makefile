@@ -4,10 +4,10 @@ EVAL_OUT ?= /tmp/log-analyzer-eval-offline.json
 IMAGE ?= log-analyzer
 VERSION ?= 0.3.0
 
-.PHONY: gen-training-cases check-training-cases training-evidence exam2-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
+.PHONY: check-no-secrets gen-training-cases check-training-cases training-evidence exam2-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
 # Everything GitHub runs. Needs no API key and makes no paid calls.
-ci: eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-laya-dataset check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
+ci: check-no-secrets eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-laya-dataset check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
 
 fmt-check:
 > @test -z "$$(gofmt -l .)" || { echo "gofmt needed for:"; gofmt -l .; exit 1; }
@@ -122,6 +122,9 @@ validate-cases:
 
 check-accuracy-run:
 > ./scripts/check-accuracy-run.sh
+
+check-no-secrets:
+> ./scripts/check-no-secrets.sh
 
 # A free test of Laya (a local classifier) on the tool output the newest `make accuracy` run kept. It needs a Laya server you
 # started yourself (docs/LAYA.md). Example: make laya-probe LAYA_ARGS="--url http://127.0.0.1:8000 --model english"
