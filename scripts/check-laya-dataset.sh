@@ -27,25 +27,45 @@ for i in 1 2 3 4 5; do echo "10:00:0$i ERROR: Lock wait timeout exceeded (table 
 # a crash explained by one line near the top, followed by many harmless lines: the explaining line must survive
 mk "$T/train" t-crash-noisy-01 CRASHLOOP_BAD_CONFIG "the pod keeps crashing"; printf '%s\n' "$POD" > "$T/train/t-crash-noisy-01/01-list_pods.txt"
 { echo "10:00:00 INFO booting cart"; echo "10:00:00 FATAL: required setting API_TOKEN is missing"; for i in $(seq 1 60); do echo "10:00:01 INFO releasing resource $i"; done; } > "$T/train/t-crash-noisy-01/02-get_pod_logs.txt"
-# the lookup of the Service a pod called (collector evidence 06 and 07, after the pod description and logs): the digest says what was found
-tgt() { # case num_endpoints pods_text  : a misroute-style case whose logs name catalog-svc
+# the lookup of the Service a pod called. Collector order with --service: the caller's Service and the pods of the whole namespace
+# (01, 02), the pods of the selector (03), events, then the pod description and logs, then the lookup (07 the target Service, 08 its pods).
+NSPODS='NAME                      READY   STATUS             RESTARTS      AGE\ncart-b4667f598-ggqqm      0/1     CrashLoopBackOff   4 (67s ago)   2m\ncatalog-7d9f8c6b5-abcde   1/1     Running            0             3m'
+tgt() { # case  : a misroute-style case whose logs name catalog-svc; the caller wrote no files after 06 yet
   mk "$T/train" "$1" SERVICE_MISROUTE "calls to catalog fail"
   printf '%s\n' "[error from the tool] Error from server (NotFound): services \"storefront\" not found" > "$T/train/$1/01-get_service_endpoints.txt"
-  printf '%s\n' "$POD" > "$T/train/$1/02-list_pods.txt"; printf '%s\n' "$EV" > "$T/train/$1/03-get_events.txt"
-  printf 'Name: cart\nState: Waiting\n' > "$T/train/$1/04-describe_pod.txt"
-  printf "10:00:01 ERROR catalog lookup failed: wget: bad address 'catalog-svc:8080'\n" > "$T/train/$1/05-get_pod_logs.txt"
+  printf '%b\n' "$NSPODS" > "$T/train/$1/02-list_pods.txt"; printf '%s\n' "$POD" > "$T/train/$1/03-list_pods.txt"
+  printf '%s\n' "$EV" > "$T/train/$1/04-get_events.txt"; printf 'Name: cart\nState: Waiting\n' > "$T/train/$1/05-describe_pod.txt"
+  printf "10:00:01 ERROR catalog lookup failed: wget: bad address 'catalog-svc:8080'\n" > "$T/train/$1/06-get_pod_logs.txt"
 }
 tgt t-misroute-port-01
-printf 'Name: catalog-svc\nNamespace: la-acc-t-misroute-port-01\nSelector:   app=catalg\nIP: 10.43.9.9\nEndpoints:   <none>\n' > "$T/train/t-misroute-port-01/06-get_service_endpoints.txt"
-printf 'No resources found in la-acc-t-misroute-port-01 namespace.\n' > "$T/train/t-misroute-port-01/07-list_pods.txt"
+printf 'Name: catalog-svc\nNamespace: la-acc-t-misroute-port-01\nSelector:   app=catalg\nIP: 10.43.9.9\nEndpoints:   <none>\n' > "$T/train/t-misroute-port-01/07-get_service_endpoints.txt"
+printf 'No resources found in la-acc-t-misroute-port-01 namespace.\n' > "$T/train/t-misroute-port-01/08-list_pods.txt"
 tgt t-misroute-port-02
-printf 'Name: catalog-svc\nSelector:   app=catalog\nEndpoints:   <none>\n' > "$T/train/t-misroute-port-02/06-get_service_endpoints.txt"
-printf 'NAME                     READY   STATUS    RESTARTS   AGE\ncatalog-7d9f8c6b5-abcde   0/1     Running   0          2m\n' > "$T/train/t-misroute-port-02/07-list_pods.txt"
+printf 'Name: catalog-svc\nSelector:   app=catalog\nEndpoints:   <none>\n' > "$T/train/t-misroute-port-02/07-get_service_endpoints.txt"
+printf 'NAME                     READY   STATUS    RESTARTS   AGE\ncatalog-7d9f8c6b5-abcde   0/1     Running   0          2m\n' > "$T/train/t-misroute-port-02/08-list_pods.txt"
 tgt t-misroute-port-03
-printf '%s\n' "[error from the tool] Error from server (NotFound): services \"catalog-svc\" not found" > "$T/train/t-misroute-port-03/06-get_service_endpoints.txt"
+printf '%s\n' "[error from the tool] Error from server (NotFound): services \"catalog-svc\" not found" > "$T/train/t-misroute-port-03/07-get_service_endpoints.txt"
 tgt t-misroute-port-04
-printf 'Name: catalog-svc\nSelector:   app=catalog\nEndpoints:   10.42.0.7:8080,10.42.0.8:8080\n' > "$T/train/t-misroute-port-04/06-get_service_endpoints.txt"
-printf 'NAME                     READY   STATUS    RESTARTS   AGE\ncatalog-7d9f8c6b5-abcde   1/1     Running   0          2m\ncatalog-7d9f8c6b5-fghij   1/1     Running   0          2m\n' > "$T/train/t-misroute-port-04/07-list_pods.txt"
+printf 'Name: catalog-svc\nSelector:   app=catalog\nEndpoints:   10.42.0.7:8080,10.42.0.8:8080\n' > "$T/train/t-misroute-port-04/07-get_service_endpoints.txt"
+printf 'NAME                     READY   STATUS    RESTARTS   AGE\ncatalog-7d9f8c6b5-abcde   1/1     Running   0          2m\ncatalog-7d9f8c6b5-fghij   1/1     Running   0          2m\n' > "$T/train/t-misroute-port-04/08-list_pods.txt"
+# a selector that matches nothing while a pod named like the Service runs in the namespace
+tgt t-misroute-selector-01
+printf 'Name: catalog\nSelector:   app=catalog-api\nEndpoints:   <none>\n' > "$T/train/t-misroute-selector-01/07-get_service_endpoints.txt"
+printf 'No resources found in x namespace.\n' > "$T/train/t-misroute-selector-01/08-list_pods.txt"
+printf "10:00:01 ERROR catalog lookup failed: wget: bad address 'catalog:8080'\n" > "$T/train/t-misroute-selector-01/06-get_pod_logs.txt"
+# a dependency that is not there at all: no pod of the namespace is named like it
+tgt t-dependency-01
+printf '%s\n' "$POD" > "$T/train/t-dependency-01/02-list_pods.txt"
+printf "10:00:01 ERROR catalog lookup failed: wget: bad address 'catalog-svc:8080'\n" > "$T/train/t-dependency-01/06-get_pod_logs.txt"
+printf 'Name: catalog-svc\nSelector:   app=catalog-svc\nEndpoints:   <none>\n' > "$T/train/t-dependency-01/07-get_service_endpoints.txt"
+printf 'No resources found in x namespace.\n' > "$T/train/t-dependency-01/08-list_pods.txt"
+# no --service (no caller Service lookup): the one list before the logs is the namespace's
+mk "$T/train" t-dependency-02 DEPENDENCY_DOWN "calls to catalog fail"
+printf '%b\n' "$NSPODS" > "$T/train/t-dependency-02/01-list_pods.txt"; printf '%s\n' "$EV" > "$T/train/t-dependency-02/02-get_events.txt"
+printf 'Name: cart\n' > "$T/train/t-dependency-02/03-describe_pod.txt"
+printf "10:00:01 ERROR catalog lookup failed: wget: bad address 'catalog-svc:8080'\n" > "$T/train/t-dependency-02/04-get_pod_logs.txt"
+printf 'Name: catalog-svc\nSelector:   app=catalog-svc\nEndpoints:   <none>\n' > "$T/train/t-dependency-02/05-get_service_endpoints.txt"
+printf 'No resources found in x namespace.\n' > "$T/train/t-dependency-02/06-list_pods.txt"
 # exam 2: a fresh case, kept whole with its true label
 mk "$T/exam2" e2-oom-tail OOM_KILLED "the loader restarts"; printf '%s\n' "$POD" > "$T/exam2/e2-oom-tail/01-list_pods.txt"
 # exam: the namespace holds the case name; one needs logs and has none (stays in the exam)
@@ -72,18 +92,24 @@ for f in ("train", "valid"):
     for m, r in zip([m for m in meta if m["file"] == f + ".csv"], csv.DictReader(open("%s/%s.csv" % (sys.argv[1], f)))):
         texts[m["case"]] = r["text"]
 want = {
-    "t-misroute-port-01": "target catalog-svc: service found, selector app=catalg, endpoints none, 0 pods match",
-    "t-misroute-port-02": "target catalog-svc: service found, selector app=catalog, endpoints none, 1 pods match, 0 ready",
-    "t-misroute-port-03": "target catalog-svc: service not found",
-    "t-misroute-port-04": "target catalog-svc: service found, selector app=catalog, endpoints 2, 2 pods match, 2 ready",
+    "t-misroute-port-01": "target catalog-svc: service found, endpoints none, 0 pods match, 0 pods named catalog-svc-* in the namespace",
+    "t-misroute-port-02": "target catalog-svc: service found, endpoints none, 1 pods match, 0 ready, 0 pods named catalog-svc-* in the namespace",
+    "t-misroute-port-03": "target catalog-svc: service not found, 0 pods named catalog-svc-* in the namespace",
+    "t-misroute-port-04": "target catalog-svc: service found, endpoints 2, 2 pods match, 2 ready, 0 pods named catalog-svc-* in the namespace",
+    "t-misroute-selector-01": "target catalog: service found, endpoints none, 0 pods match, 1 pod named catalog-* in the namespace",
+    "t-dependency-01": "target catalog-svc: service found, endpoints none, 0 pods match, 0 pods named catalog-svc-* in the namespace",
+    "t-dependency-02": "target catalog-svc: service found, endpoints none, 0 pods match, 0 pods named catalog-svc-* in the namespace",
 }
 for case, line in want.items():
     t = texts[case]
     assert line in t.splitlines(), (case, t)
     # the caller's own Service and the failing pod's list stay where they were, and the target is not mistaken for them
-    assert t.count("service: ") == 1 and "service: [error from the tool] Error from server (NotFound): services" in t and "storefront" in t, (case, t)
-    assert t.count("pods: ") == 1 and "cart ready 0/1 status OOMKilled" in t, (case, t)
-    assert "la-acc" not in t and "10.43.9.9" not in t, (case, t)
+    if case != "t-dependency-02":     # (this one has no caller Service, and its one pod list is the namespace's)
+        assert t.count("service: ") == 1 and "service: [error from the tool] Error from server (NotFound): services" in t and "storefront" in t, (case, t)
+        assert t.count("pods: ") == 1 and "cart ready 0/1 status OOMKilled" in t, (case, t)
+    else:
+        assert t.count("pods: ") == 1 and "catalog ready 1/1 status Running" in t and "service: " not in t.replace("target ", ""), (case, t)
+    assert "la-acc" not in t and "10.43.9.9" not in t and "catalog-api" not in t and "app=catalg" not in t, (case, t)
     # the same case without its logs: the collector had no host to look up, so the target goes with the logs
     n = texts[case + "-nologs"]
     assert "target " not in n and "bad address" not in n, (case, n)

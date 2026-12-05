@@ -106,9 +106,13 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 	if payload.Service != "" {
 		// Read the Service first: its own selector says which pods it fronts. Guessing app=<name>
 		// misses workloads that use other labels.
+		// The pods of the whole namespace are listed beside it, because a failing call to ANOTHER Service
+		// (a wrong selector, a workload scaled to zero) can only be told apart by what runs in the namespace. This is
+		// the list an investigation without --service already starts with. It names pods and their state, nothing else.
 		inv.SetPhase(protocol.PhaseResolveService)
 		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
 			{ToolName: "get_service_endpoints", Parameters: map[string]string{"namespace": payload.Namespace, "service": payload.Service}},
+			{ToolName: "list_pods", Parameters: map[string]string{"namespace": payload.Namespace}},
 		})
 		return
 	}
@@ -156,7 +160,15 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 
 	switch phase {
 	case protocol.PhaseResolveService:
-		selector, note := selectorForService(inv.Service, payload)
+		// Two answers arrive in this phase, in any order: take the Service by its tool name.
+		svcResult := protocol.FetchResponsePayload{ToolName: "get_service_endpoints", Error: "the Service was not described", ExitCode: 1}
+		for _, r := range results {
+			if r.ToolName == "get_service_endpoints" {
+				svcResult = r
+				break
+			}
+		}
+		selector, note := selectorForService(inv.Service, svcResult)
 		inv.AddScopeNote(note)
 		inv.SetSelector(selector)
 		inv.SetPhase(protocol.PhaseListPods)

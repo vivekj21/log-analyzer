@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 TOTAL_CHARS = 1800            # about 500 tokens: what the English model reads
-SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 520, "service": 110, "target": 110}
+SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 520, "service": 110, "target": 140}
 
 NODE_RE = re.compile(r"k3d-la-acc-[0-9]+-(?:server|agent)-[0-9]+")
 NS_RE = re.compile(r"la-acc-[a-z0-9-]*[a-z0-9]")
@@ -198,6 +198,7 @@ def d_service(text):
 
 ENDPOINT_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 POD_ROW_RE = re.compile(r"^\s*\S+\s+(\d+)/(\d+)\s+(\S+)\s+\d+", re.M)
+POD_NAME_RE = re.compile(r"^\s*(\S+)\s+\d+/\d+\s+\S+\s+\d+", re.M)
 
 
 def split_target(outputs):
@@ -217,29 +218,45 @@ def split_target(outputs):
     return main, target
 
 
-def d_target(svc_text, pods_text=None):
+def namespace_pods(outputs):
+    """The text of the pod list of the WHOLE namespace, if the evidence has one. With --service the collector lists the
+    namespace first and then the pods of the Service's selector, so the first of two lists is the namespace; with no
+    caller Service the one list is the namespace. Evidence from before that change (one list, made with a selector) has none."""
+    lists = [x for t, x in outputs if t == "list_pods"]
+    if len(lists) >= 2:
+        return lists[0]
+    if len(lists) == 1 and not any(t == "get_service_endpoints" for t, _ in outputs):
+        return lists[0]
+    return None
+
+
+def d_target(svc_text, pods_text=None, ns_pods_text=None):
     """The Service that the failing pod tried to reach (the collector looks it up when the logs name a host):
-    'target translator: service found, endpoints none, 0 pods match'. pods_text is the pod list made with that Service's
-    selector. With one target, the one lookup of a case is about it."""
+    'target translator: service found, endpoints none, 0 pods match, 1 pod named translator-* in the namespace'.
+    pods_text is the pod list made with that Service's selector. ns_pods_text is the list of every pod of the namespace:
+    it tells a selector that matches nothing (pods named like the target exist) from a workload that is not there at all.
+    The selector text itself is left out: it would only show how a made-up case spells its typo."""
     t = svc_text.strip()
     m = re.search(r'services? "([^"]+)" not found', t)
     if m or t.startswith("[error"):
-        return "target %s: service not found" % (norm(m.group(1)) if m else "?")
-    name = re.search(r"^Name:\s+(\S+)", t, re.M)
-    out = "target %s: service found" % (norm(name.group(1)) if name else "?")
-    sel = re.search(r"^Selector:\s+(\S+)", t, re.M)
-    if not sel or sel.group(1) == "<none>":
-        out += ", no selector"
+        name, out = (m.group(1) if m else None), "target %s: service not found" % (norm(m.group(1)) if m else "?")
     else:
-        out += ", selector " + clip(norm(sel.group(1)), 40)     # a selector that is not the Service's own name often points at a typo
-    ep = re.search(r"^Endpoints:\s*(.*)$", t, re.M)
-    if ep is not None:
-        n = len(ENDPOINT_RE.findall(ep.group(1)))
-        out += ", endpoints " + (str(n) if n else "none")
-    if pods_text is not None:
-        rows = POD_ROW_RE.findall(pods_text)
-        ready = sum(1 for a, b, st in rows if a == b and st == "Running")
-        out += ", %d pods match" % len(rows) + (", %d ready" % ready if rows else "")
+        nm = re.search(r"^Name:\s+(\S+)", t, re.M)
+        name, out = (nm.group(1) if nm else None), "target %s: service found" % (norm(nm.group(1)) if nm else "?")
+        sel = re.search(r"^Selector:\s+(\S+)", t, re.M)
+        if not sel or sel.group(1) == "<none>":
+            out += ", no selector"
+        ep = re.search(r"^Endpoints:\s*(.*)$", t, re.M)
+        if ep is not None:
+            n = len(ENDPOINT_RE.findall(ep.group(1)))
+            out += ", endpoints " + (str(n) if n else "none")
+        if pods_text is not None:
+            rows = POD_ROW_RE.findall(pods_text)
+            ready = sum(1 for a, b, st in rows if a == b and st == "Running")
+            out += ", %d pods match" % len(rows) + (", %d ready" % ready if rows else "")
+    if ns_pods_text is not None and name:
+        n = sum(1 for r in POD_NAME_RE.findall(ns_pods_text) if r.startswith(name + "-"))
+        out += ", %d pod%s named %s-* in the namespace" % (n, "" if n == 1 else "s", norm(name))
     return out
 
 
@@ -258,6 +275,7 @@ def trim_lines(block, limit, keep_end=False):
 def digest(symptom, outputs, with_symptom=True):
     """outputs: list of (tool, text). Returns the digest text."""
     outputs, target = split_target(outputs)
+    ns_pods = namespace_pods(outputs)
     by = {}
     for tool, text in outputs:
         by[tool] = text
@@ -275,7 +293,7 @@ def digest(symptom, outputs, with_symptom=True):
     if "get_service_endpoints" in by:
         parts.append(clip(d_service(by["get_service_endpoints"]), SECTION_CHARS["service"]))
     if "get_service_endpoints" in target:
-        parts.append(clip(d_target(target["get_service_endpoints"], target.get("list_pods")), SECTION_CHARS["target"]))
+        parts.append(clip(d_target(target["get_service_endpoints"], target.get("list_pods"), ns_pods), SECTION_CHARS["target"]))
     text = "\n".join(parts)
     return text if len(text) <= TOTAL_CHARS else text[: TOTAL_CHARS - 1] + "…"
 
