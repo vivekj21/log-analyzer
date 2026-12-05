@@ -28,3 +28,4 @@ testdata/production_logs/real-*.log
 
 # ratings kept by log-analyzer serve --ratings-file
 ratings*.jsonl
+GROQ_API_KEY=*
