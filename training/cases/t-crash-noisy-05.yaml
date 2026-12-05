@@ -1,0 +1,27 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: fraudcheck restarts again and again and fails
+# set: train
+# service: -
+# verify: logs_have fraudcheck 'SMTP_HOST' && [ "$(restarts fraudcheck)" -ge 1 ]
+# must-mention: SMTP_HOST
+# note: the line that explains the crash comes first; many harmless shutdown lines follow it
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fraudcheck, namespace: la-acc-t-crash-noisy-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fraudcheck}}
+  template:
+    metadata: {labels: {app: fraudcheck}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO booting fraudcheck"
+              echo "error: SMTP_HOST must be set before the service can start"
+              i=0
+              while [ $i -lt 80 ]; do echo "INFO releasing resource $i"; i=$((i+1)); done
+              exit 1

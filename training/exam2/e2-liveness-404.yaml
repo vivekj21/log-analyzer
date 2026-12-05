@@ -1,0 +1,28 @@
+# expect: LIVENESS_PROBE_KILL
+# symptom: the docs pod keeps restarting
+# set: exam2
+# service: docs
+# verify: has_event 'Liveness probe failed' && [ "$(restarts docs)" -ge 1 ]
+# must-mention: liveness
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: docs, namespace: la-acc-e2-liveness-404}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: docs}}
+  template:
+    metadata: {labels: {app: docs}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 3
+            periodSeconds: 3
+            failureThreshold: 1

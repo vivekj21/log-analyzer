@@ -1,0 +1,27 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: invoicer restarts again and again and fails
+# set: train
+# service: invoicer
+# verify: logs_have invoicer 'REDIS_HOST' && [ "$(restarts invoicer)" -ge 1 ]
+# must-mention: REDIS_HOST
+# note: the line that explains the crash comes first; many harmless shutdown lines follow it
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-crash-noisy-03}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO booting invoicer"
+              echo "error: REDIS_HOST must be set before the service can start"
+              i=0
+              while [ $i -lt 150 ]; do echo "INFO releasing resource $i"; i=$((i+1)); done
+              exit 1

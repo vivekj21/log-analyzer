@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: saving changes in profile fails or takes forever
+# set: train
+# service: profile
+# verify: logs_have profile 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|invoices)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile, namespace: la-acc-t-dblock-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: profile}}
+  template:
+    metadata: {labels: {app: profile}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'WARN: invoices row lock held by session 9832 for 45s; request timed out'; sleep 3; done

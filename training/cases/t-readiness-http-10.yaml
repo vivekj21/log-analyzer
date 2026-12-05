@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: the webhooks pod never becomes ready
+# set: train
+# service: webhooks
+# verify: [ "$(phase webhooks)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: webhooks, namespace: la-acc-t-readiness-http-10}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: webhooks}}
+  template:
+    metadata: {labels: {app: webhooks}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started'; sleep 3600"]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 9000}
+            periodSeconds: 5

@@ -1,0 +1,27 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: notifier restarts again and again and fails
+# set: train
+# service: -
+# verify: logs_have notifier 'API_TOKEN' && [ "$(restarts notifier)" -ge 1 ]
+# must-mention: API_TOKEN
+# note: the line that explains the crash comes first; many harmless shutdown lines follow it
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notifier, namespace: la-acc-t-crash-noisy-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata: {labels: {app: notifier}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO booting notifier"
+              echo "FATAL: required setting API_TOKEN is missing"
+              i=0
+              while [ $i -lt 150 ]; do echo "INFO releasing resource $i"; i=$((i+1)); done
+              exit 1

@@ -30,7 +30,7 @@ for f in "$DIR"/*.yaml; do
   echo "$CODE" | grep -qx "$exp" || fail "$c: '# expect: $exp' is not a known category"
   ALLEXPECT="$ALLEXPECT $exp:$set"
   if [ "$TRAINING" = 1 ]; then
-    [ "$set" = train ] && dev=$((dev+1)) || fail "$c: in a training folder '# set:' must be train"
+    [ "$set" = "${ACC_CASES_SET:-train}" ] && dev=$((dev+1)) || fail "$c: in this folder '# set:' must be ${ACC_CASES_SET:-train}"
   else
     case "$set" in dev) dev=$((dev+1));; heldout) held=$((held+1));; *) fail "$c: '# set:' must be dev or heldout";; esac
   fi
@@ -71,6 +71,6 @@ done
 for c in $CODE; do grep -q " $c:" <<< " $ALLEXPECT" || fail "category $c has no case"; done
 [ "$TRAINING" = 1 ] || [ "$held" -ge 1 ] || fail "no held-out case"
 if [ "$FAILED" = 0 ]; then
-  if [ "$TRAINING" = 1 ]; then echo "check-cases: OK ($n training cases; $(echo "$CODE" | wc -l) categories, each with at least one case)"
+  if [ "$TRAINING" = 1 ]; then echo "check-cases: OK ($n ${ACC_CASES_SET:-train} cases; $(echo "$CODE" | wc -l) categories, each with at least one case)"
   else echo "check-cases: OK ($n cases: $dev dev, $held held-out; $(echo "$CODE" | wc -l) categories, each with at least one case)"; fi
 else exit 1; fi

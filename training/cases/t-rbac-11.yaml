@@ -1,0 +1,45 @@
+# expect: RBAC_DENIED
+# symptom: the gateway job keeps failing
+# set: train
+# service: gateway
+# verify: logs_have gateway 'forbidden'
+# must-mention: (forbidden|RBAC|Role|permission)
+# must-mention: configmaps
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: gateway-sa, namespace: la-acc-t-rbac-11}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: pods-reader, namespace: la-acc-t-rbac-11}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: pods-reader, namespace: la-acc-t-rbac-11}
+subjects:
+  - {kind: ServiceAccount, name: gateway-sa, namespace: la-acc-t-rbac-11}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pods-reader}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: la-acc-t-rbac-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gateway}}
+  template:
+    metadata: {labels: {app: gateway}}
+    spec:
+      serviceAccountName: gateway-sa
+      containers:
+        - name: app
+          image: curlimages/curl:8.10.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              while true; do
+                echo "$(date +%T) ERROR: reading configmaps failed: $(curl -s --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" https://kubernetes.default.svc/api/v1/namespaces/$(cat $SA/namespace)/configmaps | tr '\n' ' ' | tr -s ' ' | cut -c1-400)"
+                sleep 10
+              done

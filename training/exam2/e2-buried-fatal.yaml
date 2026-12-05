@@ -1,0 +1,27 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: syncer keeps crashing after the upgrade
+# set: exam2
+# service: syncer
+# verify: logs_have syncer 'LICENSE_KEY' && [ "$(restarts syncer)" -ge 1 ]
+# must-mention: LICENSE_KEY
+# note: the one FATAL line is followed by many harmless shutdown lines
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: syncer, namespace: la-acc-e2-buried-fatal}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: syncer}}
+  template:
+    metadata: {labels: {app: syncer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO starting inventory-sync v3.2"
+              echo "FATAL: cannot start: LICENSE_KEY is not set"
+              i=0
+              while [ $i -lt 60 ]; do echo "INFO closing module $i"; i=$((i+1)); done
+              exit 1

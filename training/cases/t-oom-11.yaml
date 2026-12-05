@@ -1,0 +1,23 @@
+# expect: OOM_KILLED
+# symptom: the pod disappears and comes back every minute
+# set: train
+# service: -
+# verify: reasons_have uploader 'OOMKilled' || exit_code_is uploader 137
+# must-mention: (OOM|memory)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uploader, namespace: la-acc-t-oom-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: uploader}}
+  template:
+    metadata: {labels: {app: uploader}}
+    spec:
+      containers:
+        - name: app
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "200M", "--vm-hang", "1"]
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 30Mi}

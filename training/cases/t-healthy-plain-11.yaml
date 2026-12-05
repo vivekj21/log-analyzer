@@ -1,0 +1,26 @@
+# expect: NO_FAULT
+# symptom: a user said the site felt slow earlier
+# set: train
+# service: -
+# verify: logs_have ledger 'GET /healthz 200' && [ "$(restarts ledger)" = 0 ] && [ "$(phase ledger)" = Running ]
+# must-mention: (health|healthy|nothing)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The app is fine; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ledger, namespace: la-acc-t-healthy-plain-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ledger}}
+  template:
+    metadata: {labels: {app: ledger}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'GET /healthz 200 OK 12ms'; sleep 5; done

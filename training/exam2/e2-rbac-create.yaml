@@ -1,0 +1,45 @@
+# expect: RBAC_DENIED
+# symptom: the config-writer job keeps failing
+# set: exam2
+# service: config-writer
+# verify: logs_have config-writer 'forbidden'
+# must-mention: (forbidden|RBAC|permission|create)
+# must-mention: configmaps
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: writer-sa, namespace: la-acc-e2-rbac-create}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: cm-reader, namespace: la-acc-e2-rbac-create}
+rules:
+  - {apiGroups: [""], resources: [configmaps], verbs: [get, list]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: cm-reader, namespace: la-acc-e2-rbac-create}
+subjects:
+  - {kind: ServiceAccount, name: writer-sa, namespace: la-acc-e2-rbac-create}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cm-reader}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: config-writer, namespace: la-acc-e2-rbac-create}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: config-writer}}
+  template:
+    metadata: {labels: {app: config-writer}}
+    spec:
+      serviceAccountName: writer-sa
+      containers:
+        - name: app
+          image: curlimages/curl:8.10.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              while true; do
+                echo "$(date +%T) ERROR: saving settings failed: $(curl -s -X POST --cacert $SA/ca.crt -H "Authorization: Bearer $(cat $SA/token)" -H "Content-Type: application/json" -d '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings"}}' https://kubernetes.default.svc/api/v1/namespaces/$(cat $SA/namespace)/configmaps | tr '\n' ' ' | tr -s ' ' | cut -c1-400)"
+                sleep 10
+              done

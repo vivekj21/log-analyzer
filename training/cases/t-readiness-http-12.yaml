@@ -1,0 +1,22 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: no traffic reaches reviews, pod shows 0/1 ready
+# set: train
+# service: reviews
+# verify: [ "$(phase reviews)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: reviews, namespace: la-acc-t-readiness-http-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: reviews}}
+  template:
+    metadata: {labels: {app: reviews}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'app started'; sleep 3600"]
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 5

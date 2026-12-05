@@ -2,6 +2,7 @@
 # Static checks of the training cases (no cluster, no network). Run by `make ci`.
 #  - training/cases is exactly what scripts/gen_training_cases.py writes (nobody edited a file by hand)
 #  - no training case has the name of an accuracy case: the accuracy cases are the final exam and are never trained on
+#  - training/exam2 (the second, fresh exam) shares no name with the accuracy or training cases and passes the same checks
 #  - the training cases pass the same checks as the accuracy cases (header, "# verify:" line, namespaces, every category covered)
 set -u
 cd "$(dirname "$0")/.."
@@ -31,4 +32,12 @@ PY
 fi
 
 ACC_CASES_DIR=training/cases ./scripts/check-cases.sh || FAILED=1
+
+# Exam 2 (training/exam2): fresh held-out cases written by hand. Never trained on, never changed after a result is seen.
+for f in training/exam2/*.yaml; do
+  c=$(basename "$f" .yaml)
+  [ -f "accuracy/cases/$c.yaml" ] && fail "$c is also an accuracy case"
+  [ -f "training/cases/$c.yaml" ] && fail "$c is also a training case: exam 2 must never be trained on"
+done
+ACC_CASES_DIR=training/exam2 ACC_CASES_SET=exam2 ./scripts/check-cases.sh || FAILED=1
 [ "$FAILED" = 0 ] && echo "check-training-cases: OK (generator output matches, no case shares a name with the exam)" || exit 1

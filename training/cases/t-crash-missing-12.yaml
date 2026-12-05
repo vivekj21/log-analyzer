@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff right after deploy
+# set: train
+# service: checkout
+# verify: logs_have checkout 'QUEUE_NAME' && [ "$(restarts checkout)" -ge 1 ]
+# must-mention: QUEUE_NAME
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout, namespace: la-acc-t-crash-missing-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'config error: QUEUE_NAME is not set; refusing to start' >&2; exit 1"]

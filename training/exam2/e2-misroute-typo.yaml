@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: storefront fails to load the product list
+# set: exam2
+# service: storefront
+# verify: logs_have storefront 'refused|can.t connect' && [ -z "$(k get endpoints catalog-svc -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-e2-misroute-typo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: catalog-svc, namespace: la-acc-e2-misroute-typo}
+spec:
+  selector: {app: catalogue}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: storefront, namespace: la-acc-e2-misroute-typo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: storefront}}
+  template:
+    metadata: {labels: {app: storefront}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: product list failed: $(wget -q -T 3 -O- http://catalog-svc:8080/products 2>&1 | head -c 150)"
+                sleep 5
+              done

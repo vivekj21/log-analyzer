@@ -1,0 +1,26 @@
+# expect: DB_LOCK
+# symptom: checkout hangs and then fails for some customers
+# set: exam2
+# service: orderdb-client
+# verify: logs_have orderdb-client 'could not obtain lock'
+# must-mention: (lock|order_items)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: orderdb-client, namespace: la-acc-e2-dblock-relation}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: orderdb-client}}
+  template:
+    metadata: {labels: {app: orderdb-client}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "ERROR: could not obtain lock on relation \"order_items\": held by pid 4417 (idle in transaction for 312s)"
+                sleep 3
+              done

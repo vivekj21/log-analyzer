@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the rollout of catalog never finishes
+# set: train
+# service: catalog
+# verify: reasons_have catalog 'ImagePullBackOff|ErrImagePull'
+# must-mention: registry.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-t-image-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid/demo-team/catalog:1.0

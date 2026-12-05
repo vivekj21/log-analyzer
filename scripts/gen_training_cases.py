@@ -9,7 +9,7 @@ These are NEW apps. None of them is a copy of an accuracy/cases/ case: the names
 log lines differ. Those 33 cases stay a final exam that Laya never trains on.
 
 Usage: python3 scripts/gen_training_cases.py [--count N] [--out training/cases]
-  --count N   variants per style (default 8; at most 14). A style is one way a fault can look, for example "a pod killed for memory".
+  --count N   variants per style (default 12; at most 14). A style is one way a fault can look, for example "a pod killed for memory".
 """
 import argparse
 import json
@@ -141,6 +141,20 @@ def s_crash_parse(rng, a, b):
                                                                   "pod in CrashLoopBackOff after the config update"]),
                 service=svc_hdr(rng, a), verify="logs_have %s '%s' && [ \"$(restarts %s)\" -ge 1 ]" % (a, path, a),
                 mentions=[path], body=body)
+
+
+def s_crash_noisy(rng, a, b):
+    """The one line that explains the crash is followed by many harmless lines (the last lines of the log say nothing)."""
+    s = pick(rng, ["DATABASE_URL", "REDIS_HOST", "SMTP_HOST", "API_TOKEN", "TENANT_ID", "STORAGE_BUCKET"])
+    n = pick(rng, [40, 80, 150])
+    msg = pick(rng, ["FATAL: required setting %s is missing" % s, "error: %s must be set before the service can start" % s,
+                     "panic: configuration invalid: %s is empty" % s])
+    script = ('echo "INFO booting %s"\necho "%s"\ni=0\nwhile [ $i -lt %d ]; do echo "INFO releasing resource $i"; i=$((i+1)); done\nexit 1\n'
+              % (a, msg, n))
+    return dict(expect="CRASHLOOP_BAD_CONFIG", symptom=pick(rng, ["%s keeps crashing after the last release" % a, "%s restarts again and again and fails" % a]),
+                service=svc_hdr(rng, a), verify="logs_have %s '%s' && [ \"$(restarts %s)\" -ge 1 ]" % (a, s, a), mentions=[s],
+                note="the line that explains the crash comes first; many harmless shutdown lines follow it",
+                body=dep(a, ctr("busybox:1.36", script=script)))
 
 
 def s_dblock(rng, a, b):
@@ -386,7 +400,7 @@ def s_silent_started(rng, a, b):
 
 # (style id, function, needs two app names). The style id becomes part of the case name: t-<id>-NN
 STYLES = [
-    ("oom", s_oom), ("image", s_image), ("crash-missing", s_crash_missing), ("crash-parse", s_crash_parse),
+    ("oom", s_oom), ("image", s_image), ("crash-missing", s_crash_missing), ("crash-parse", s_crash_parse), ("crash-noisy", s_crash_noisy),
     ("dblock", s_dblock), ("dependency", s_dependency), ("dns", s_dns),
     ("healthy-plain", s_healthy_plain), ("healthy-noisy", s_healthy_noisy),
     ("liveness", s_liveness), ("readiness-exec", s_readiness_exec), ("readiness-http", s_readiness_http),
@@ -429,7 +443,7 @@ def generate(count):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--count", type=int, default=8, help="variants per style (default 8; variants 1-4 never change)")
+    p.add_argument("--count", type=int, default=12, help="variants per style (default 12; variants 1-8 never change)")
     p.add_argument("--out", default="training/cases", help="folder to write (its old *.yaml files are removed first)")
     a = p.parse_args()
     if a.count < 1 or a.count > 14:

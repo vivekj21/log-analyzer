@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: geocoder keeps crashing since the last release
+# set: train
+# service: -
+# verify: logs_have geocoder 'REDIS_HOST' && [ "$(restarts geocoder)" -ge 1 ]
+# must-mention: REDIS_HOST
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-crash-missing-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'config error: REDIS_HOST is not set; refusing to start' >&2; exit 78"]

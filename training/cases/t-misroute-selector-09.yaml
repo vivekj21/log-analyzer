@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: geocoder fails to load data from gateway
+# set: train
+# service: geocoder
+# verify: logs_have geocoder 'refused|can.t connect' && [ -z "$(k get endpoints gateway -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: la-acc-t-misroute-selector-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gateway}}
+  template:
+    metadata: {labels: {app: gateway}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gateway, namespace: la-acc-t-misroute-selector-09}
+spec:
+  selector: {app: gateway-api}
+  ports: [{port: 8000, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-misroute-selector-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://gateway:8000/list failed: $(wget -q -T 3 -O- http://gateway:8000/list 2>&1 | head -c 150)"
+                sleep 5
+              done

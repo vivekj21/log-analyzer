@@ -1,0 +1,59 @@
+# expect: DEPENDENCY_DOWN
+# symptom: the quotes page fails with errors
+# set: exam2
+# service: quotes-api
+# verify: logs_have quotes-api 'refused'
+# must-mention: quotes-db
+# must-mention: (no endpoints|0 replicas|zero replicas|scaled|no running pods|no pods|replicas)
+# simulated: quotes-db is a Deployment scaled to 0 replicas; there is no real database
+# note: the page calls quotes-api, which cannot reach quotes-db
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: quotes-db, namespace: la-acc-e2-dep-chain}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: quotes-db}}
+  template:
+    metadata: {labels: {app: quotes-db}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 3600
+---
+apiVersion: v1
+kind: Service
+metadata: {name: quotes-db, namespace: la-acc-e2-dep-chain}
+spec:
+  selector: {app: quotes-db}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: quotes-api, namespace: la-acc-e2-dep-chain}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: quotes-api}}
+  template:
+    metadata: {labels: {app: quotes-api}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: query failed, cannot reach quotes-db:5432: $(wget -q -T 3 -O- http://quotes-db:5432/ 2>&1 | head -c 120)"
+                sleep 5
+              done
+---
+apiVersion: v1
+kind: Service
+metadata: {name: quotes-api, namespace: la-acc-e2-dep-chain}
+spec:
+  selector: {app: quotes-api}
+  ports: [{port: 8080, targetPort: 8080}]

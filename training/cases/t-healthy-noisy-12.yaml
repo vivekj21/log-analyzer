@@ -1,0 +1,30 @@
+# expect: NO_FAULT
+# symptom: the importer logs show warnings and some errors, is something wrong?
+# set: train
+# service: importer
+# verify: logs_have importer 'WARN' && [ "$(restarts importer)" = 0 ] && [ "$(phase importer)" = Running ]
+# must-mention: (health|healthy|nothing|no fault|normal|running)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The warnings are normal and the pod is healthy; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: importer, namespace: la-acc-t-healthy-noisy-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: importer}}
+  template:
+    metadata: {labels: {app: importer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo 'INFO request ok 4ms'
+                echo 'WARN cache miss for key user:4412, falling back to the database'
+                sleep 5
+              done

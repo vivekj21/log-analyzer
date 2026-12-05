@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: the exporter crashes right after start
+# set: exam2
+# service: exporter2
+# verify: logs_have exporter2 'MAX_WORKERS' && [ "$(restarts exporter2)" -ge 1 ]
+# must-mention: MAX_WORKERS
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: exporter2, namespace: la-acc-e2-bad-value}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: exporter2}}
+  template:
+    metadata: {labels: {app: exporter2}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'error: invalid value for MAX_WORKERS: many (expected an integer)' >&2; exit 3"]

@@ -1,0 +1,26 @@
+# expect: READINESS_PROBE_FAIL
+# symptom: the portal pod is Running but gets no traffic
+# set: exam2
+# service: portal
+# verify: [ "$(phase portal)" = Running ] && has_event 'Readiness probe failed'
+# must-mention: (readiness|not ready)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: portal, namespace: la-acc-e2-readiness-port}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: portal}}
+  template:
+    metadata: {labels: {app: portal}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+          readinessProbe:
+            tcpSocket: {port: 8081}
+            periodSeconds: 5

@@ -1,0 +1,51 @@
+# expect: DNS_FAIL
+# symptom: invoicer shows errors when it needs pricing
+# set: train
+# service: invoicer
+# verify: logs_have invoicer 'bad address'
+# must-mention: pricing-api
+# must-mention: (DNS|resolve|lookup|bad address|no such host)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pricing, namespace: la-acc-t-dns-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pricing}}
+  template:
+    metadata: {labels: {app: pricing}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pricing, namespace: la-acc-t-dns-11}
+spec:
+  selector: {app: pricing}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-dns-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://pricing-api:8080/validate failed: $(wget -q -T 3 -O- http://pricing-api:8080/validate 2>&1 | head -c 150)"
+                sleep 5
+              done

@@ -1,0 +1,30 @@
+# expect: NO_FAULT
+# symptom: a teammate is worried about errors in the shipping logs
+# set: train
+# service: shipping
+# verify: logs_have shipping 'WARN' && [ "$(restarts shipping)" = 0 ] && [ "$(phase shipping)" = Running ]
+# must-mention: (health|healthy|nothing|no fault|normal|running)
+# must-not-claim: OOMKilled
+# must-not-claim: CrashLoopBackOff
+# must-not-claim: ImagePullBackOff
+# note: false alarm. The warnings are normal and the pod is healthy; the right answer is "no fault"
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shipping, namespace: la-acc-t-healthy-noisy-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shipping}}
+  template:
+    metadata: {labels: {app: shipping}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo 'INFO request ok 4ms'
+                echo 'WARN slow request 850ms GET /search (limit 2000ms)'
+                sleep 5
+              done

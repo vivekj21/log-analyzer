@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff after the config update
+# set: train
+# service: -
+# verify: logs_have shipping '/etc/shipping/app.conf' && [ "$(restarts shipping)" -ge 1 ]
+# must-mention: /etc/shipping/app.conf
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shipping, namespace: la-acc-t-crash-parse-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shipping}}
+  template:
+    metadata: {labels: {app: shipping}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'FATAL: cannot parse /etc/shipping/app.conf: yaml: line 27: did not find expected key' >&2; exit 1"]

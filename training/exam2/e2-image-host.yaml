@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the ticketer rollout never finishes
+# set: exam2
+# service: ticketer
+# verify: reasons_have ticketer 'ImagePullBackOff|ErrImagePull'
+# must-mention: quay.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ticketer, namespace: la-acc-e2-image-host}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ticketer}}
+  template:
+    metadata: {labels: {app: ticketer}}
+    spec:
+      containers:
+        - name: app
+          image: quay.invalid/support/ticketer:2.9.4

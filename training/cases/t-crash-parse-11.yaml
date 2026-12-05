@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: pod in CrashLoopBackOff after the config update
+# set: train
+# service: profile
+# verify: logs_have profile '/etc/app/config.yaml' && [ "$(restarts profile)" -ge 1 ]
+# must-mention: /etc/app/config.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile, namespace: la-acc-t-crash-parse-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: profile}}
+  template:
+    metadata: {labels: {app: profile}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'fatal: /etc/app/config.yaml: json: cannot unmarshal string into field timeout of type int' >&2; exit 1"]

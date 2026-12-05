@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the rollout of geocoder never finishes
+# set: train
+# service: geocoder
+# verify: reasons_have geocoder 'ImagePullBackOff|ErrImagePull'
+# must-mention: mirror.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-image-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: mirror.invalid/acme-shop/geocoder:2024-11

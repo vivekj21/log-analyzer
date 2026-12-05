@@ -9,8 +9,9 @@ Plain Python 3, standard library only. Nothing is sent anywhere. See training/RE
 It writes, in --out:
   train.csv   text,label   the training rows
   valid.csv   text,label   rows held back to calibrate and to check the training (the highest-numbered variants of every style)
-  exam.csv    text,label   the 33 accuracy cases. NEVER train on this file: it is the final exam
-  meta.csv    one line per row: file, case, style, variant, characters, set (dev or heldout for the exam rows)
+  exam.csv    text,label   the 33 accuracy cases (the first exam: already read once, so no longer a clean held-out test)
+  exam2.csv   text,label   the 17 fresh hand-made cases of training/exam2 (the clean exam). NEVER train on exam.csv or exam2.csv
+  meta.csv    one line per row: file, case, style, variant, kind, characters, set (dev or heldout for the exam rows)
   preview.md  the digest of one case of every style, for a human to read
 
 WHY A DIGEST. Laya's English model reads about 512 tokens (roughly 2,000 characters). The raw tool output of a case is
@@ -18,8 +19,13 @@ usually longer (median 3,400 characters) and is mostly boilerplate. The digest k
 restarts, warning events, exit codes, limits, probes, the config objects a pod names, the last distinct log lines) and drops the rest.
 It is the same text at training time and at test time. It also removes what would give the answer away without being evidence:
   - the namespace name (la-acc-<case name>: "la-acc-oom" says "oom"), the node name, pod hashes, IP addresses, ages, times.
+
+ABSTAINING. A fault that a healthy-looking pod shows only in its logs cannot be read from evidence that has no logs. For those
+causes (NEEDS_LOGS) the builder adds, for every training case, a copy with the logs removed and the label CANNOT_DETERMINE, and a
+case whose logs were never saved is relabelled CANNOT_DETERMINE. The exams are never relabelled: they keep the true cause.
 """
 import argparse
+import collections
 import csv
 import os
 import re
@@ -27,7 +33,7 @@ import sys
 from pathlib import Path
 
 TOTAL_CHARS = 1800            # about 500 tokens: what the English model reads
-SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 380, "service": 110}
+SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 520, "service": 110}
 
 NODE_RE = re.compile(r"k3d-la-acc-[0-9]+-(?:server|agent)-[0-9]+")
 NS_RE = re.compile(r"la-acc-[a-z0-9-]*[a-z0-9]")
@@ -150,17 +156,39 @@ def d_details(text):
     return "pod details: " + " | ".join(out) if out else "pod details: none"
 
 
+ERR_RE = re.compile(r"fatal|error|panic|exception|refused|denied|forbidden|unauthori[sz]ed|time[d ]?-?out|failed|cannot|can't|no such host|bad address|lock|oom|killed|invalid|missing|not found|warn", re.I)
+
+
 def d_logs(text):
-    lines = []
+    """The error-like lines (the first ones and the last ones, repeats counted over the whole log), then the last lines.
+    A crash is often explained by one line near the top and followed by harmless shutdown lines: the last lines alone miss it."""
+    seq = []
     for l in text.splitlines():
         if not l.strip():
             continue
-        if l.startswith("[error"):
-            lines.append(clip(norm(l), 200))
-            continue
-        lines.append(clip(norm(TS_RE.sub("", l)), 180))
-    lines = collapse(lines)[-8:]
-    return "logs (last distinct lines):\n" + "\n".join("  " + l for l in lines) if lines else "logs: none"
+        seq.append(clip(norm(l), 200) if l.startswith("[error") else clip(norm(TS_RE.sub("", l)), 180))
+    if not seq:
+        return "logs: none"
+    first, count, order = {}, collections.Counter(), []
+    for i, l in enumerate(seq):
+        count[l] += 1
+        if l not in first:
+            first[l] = i
+            order.append(l)
+    errs = [l for l in order if ERR_RE.search(l)]
+    errs = errs if len(errs) <= 5 else errs[:3] + errs[-2:]
+    tail = []
+    for l in reversed(seq):
+        if l not in tail:
+            tail.append(l)
+        if len(tail) == 3:
+            break
+    picked = errs + [l for l in reversed(tail) if l not in errs]
+    picked.sort(key=lambda l: first[l])
+    lines = [l if count[l] == 1 else "%s (x%d)" % (l, count[l]) for l in picked]
+    # most important first, so that cutting the end of the block loses the least: error lines, then the last lines
+    imp = [l for l in lines if l.split(" (x")[0] in errs] + [l for l in lines if l.split(" (x")[0] not in errs]
+    return "logs (error-like lines, then the last lines):\n" + "\n".join("  " + l for l in imp)
 
 
 def d_service(text):
@@ -195,7 +223,7 @@ def digest(symptom, outputs, with_symptom=True):
     if "describe_pod" in by:
         parts.append(clip(d_details(by["describe_pod"]), SECTION_CHARS["details"]))
     if "get_pod_logs" in by:
-        parts.append(trim_lines(d_logs(by["get_pod_logs"]), SECTION_CHARS["logs"], keep_end=True))
+        parts.append(trim_lines(d_logs(by["get_pod_logs"]), SECTION_CHARS["logs"]))
     if "get_service_endpoints" in by:
         parts.append(clip(d_service(by["get_service_endpoints"]), SECTION_CHARS["service"]))
     text = "\n".join(parts)
@@ -253,14 +281,27 @@ def newest_accuracy_evidence(expected):
     return None
 
 
+def exam2_names():
+    d = Path(__file__).resolve().parent.parent / "training" / "exam2"
+    return {p.stem for p in d.glob("*.yaml")}
+
+
+def strip_logs(outputs):
+    return [(t, x) for t, x in outputs if t != "get_pod_logs"]
+
+
+CANNOT = "CANNOT_DETERMINE"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--train-evidence", default=str(Path.home() / "laya-training" / "evidence"))
     ap.add_argument("--exam-evidence", default=None, help="default: the newest accuracy run that kept tool output")
+    ap.add_argument("--exam2-evidence", default=str(Path.home() / "laya-training" / "exam2-evidence"), help="evidence of training/exam2 (make exam2-evidence)")
     ap.add_argument("--out", default=str(Path.home() / "laya-training" / "dataset"))
     ap.add_argument("--valid-variants", type=int, default=None, help="the highest-numbered N variants of every style go to valid.csv (default: a quarter of the variants, at least 1)")
     ap.add_argument("--no-symptom", action="store_true", help="leave the reported symptom out of the text (to see whether the model leans on its wording)")
-    ap.add_argument("--no-exam-check", action="store_true", help="do not require the exam evidence to hold exactly the cases of accuracy/cases (for tests)")
+    ap.add_argument("--no-exam-check", action="store_true", help="do not require the exam evidence to hold exactly the cases of accuracy/cases and training/exam2 (for tests)")
     ap.add_argument("--text-col", default="text")
     ap.add_argument("--label-col", default="label")
     a = ap.parse_args(argv)
@@ -270,46 +311,72 @@ def main(argv=None):
     if not exam_dir:
         sys.exit("no accuracy run with tool output for all %d exam cases found. Run: make accuracy  (or give --exam-evidence)" % len(expected))
     train_cases, exam_cases = read_cases(a.train_evidence), read_cases(exam_dir)
+    exam2_cases = read_cases(a.exam2_evidence) if Path(a.exam2_evidence).is_dir() else []
     if not train_cases:
         sys.exit("no training evidence in %s. Run: make training-evidence" % a.train_evidence)
     if expected and {c["name"] for c in exam_cases} != expected:
         sys.exit("the exam evidence in %s does not hold exactly the cases of accuracy/cases (missing: %s; extra: %s)" % (
             exam_dir, ", ".join(sorted(expected - {c["name"] for c in exam_cases})) or "none",
             ", ".join(sorted({c["name"] for c in exam_cases} - expected)) or "none"))
-    overlap = {c["name"] for c in train_cases} & {c["name"] for c in exam_cases}
+    expected2 = set() if a.no_exam_check else exam2_names()
+    if exam2_cases and expected2 and {c["name"] for c in exam2_cases} != expected2:
+        sys.exit("the exam 2 evidence in %s does not hold exactly the cases of training/exam2 (missing: %s). Run: make exam2-evidence" % (
+            a.exam2_evidence, ", ".join(sorted(expected2 - {c["name"] for c in exam2_cases})) or "none"))
+    names = [{c["name"] for c in grp} for grp in (train_cases, exam_cases, exam2_cases)]
+    overlap = (names[0] & names[1]) | (names[0] & names[2]) | (names[1] & names[2])
     if overlap:
-        sys.exit("these cases are in both the training and the exam evidence: %s" % ", ".join(sorted(overlap)))
+        sys.exit("these cases are in more than one of training, exam and exam 2: %s" % ", ".join(sorted(overlap)))
 
     no_evidence = lambda c: c["truth"] in NEEDS_LOGS and not any(t == "get_pod_logs" and x.strip() and not x.startswith("[error") for t, x in c["outputs"])
-    skipped = [c["name"] for c in train_cases if no_evidence(c)]
-    train_cases = [c for c in train_cases if not no_evidence(c)]
-    exam_hard = [c["name"] for c in exam_cases if no_evidence(c)]     # the exam stays complete: it measures the product as it collects today
-
     maxv = {}
     for c in train_cases:
-        s, v = style_and_variant(c["name"])
-        maxv[s] = max(maxv.get(s, 0), v)
-
+        st, v = style_and_variant(c["name"])
+        maxv[st] = max(maxv.get(st, 0), v)
     nvalid = a.valid_variants if a.valid_variants is not None else max(1, max(maxv.values()) // 4)
-    rows = {"train": [], "valid": [], "exam": []}
-    meta = []
-    problems = []
-    for c in train_cases + exam_cases:
-        is_exam = c in exam_cases
-        s, v = style_and_variant(c["name"])
-        split = "exam" if is_exam else ("valid" if v > maxv[s] - nvalid else "train")
-        text = digest(c["symptom"], c["outputs"], with_symptom=not a.no_symptom)
+
+    items = []   # (split, case name, style, variant, kind, label, outputs, symptom, set)
+
+    def add(split, c, kind, label, outputs, name=None, set_="train"):
+        st, v = style_and_variant(c["name"])
+        items.append((split, name or c["name"], st, v, kind, label, outputs, c["symptom"], set_))
+
+    for c in train_cases:
+        st, v = style_and_variant(c["name"])
+        split = "valid" if v > maxv[st] - nvalid else "train"
+        if c["truth"] in NEEDS_LOGS:
+            if no_evidence(c):
+                # no logs were saved, so the text cannot show the cause: teach "cannot tell" instead of a guess
+                add(split, c, "relabelled", CANNOT, c["outputs"])
+            else:
+                add(split, c, "real", c["truth"], c["outputs"])
+                # the same case without its logs: the answer is "cannot tell"
+                add(split, c, "no-logs-copy", CANNOT, strip_logs(c["outputs"]), name=c["name"] + "-nologs")
+        else:
+            add(split, c, "real", c["truth"], c["outputs"])
+    for c in exam_cases:
+        add("exam", c, "real", c["truth"], c["outputs"], set_=c["set"])
+    for c in exam2_cases:
+        add("exam2", c, "real", c["truth"], c["outputs"], set_="heldout")
+    exam_hard = [c["name"] for c in exam_cases + exam2_cases if no_evidence(c)]     # the exams stay complete: they measure the product as it collects today
+
+    SPLITS = ("train", "valid", "exam", "exam2")
+    rows = {k: [] for k in SPLITS}
+    meta, problems = [], []
+    for split, name, st, v, kind, label, outputs, symptom, set_ in items:
+        text = digest(symptom, outputs, with_symptom=not a.no_symptom)
         bad = leak_check(text)
         if bad:
-            problems.append("%s: the text still contains %s" % (c["name"], ", ".join(bad)))
-        rows[split].append((c["name"], text, c["truth"]))
-        meta.append((split, c["name"], s, v, len(text), c["set"] if is_exam else "train"))
+            problems.append("%s: the text still contains %s" % (name, ", ".join(bad)))
+        rows[split].append((name, text, label))
+        meta.append((split, name, st, v, kind, len(text), set_))
     if problems:
         sys.exit("a digest would give the answer away:\n  " + "\n  ".join(problems))
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     for split, rs in rows.items():
+        if split == "exam2" and not rs:
+            continue
         with open(out / (split + ".csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow([a.text_col, a.label_col])
@@ -317,34 +384,38 @@ def main(argv=None):
                 w.writerow([text, label])
     with open(out / "meta.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["file", "case", "style", "variant", "characters", "set"])
-        for split, name, s, v, n, st in meta:
-            w.writerow([split + ".csv", name, s, v, n, st])
+        w.writerow(["file", "case", "style", "variant", "kind", "characters", "set"])
+        for split, name, st, v, kind, n, set_ in meta:
+            w.writerow([split + ".csv", name, st, v, kind, n, set_])
     seen, prev = set(), []
-    for split, rs in rows.items():
-        for name, text, label in rs:
-            s, _ = style_and_variant(name)
-            key = s if split != "exam" else name
+    for split in SPLITS:
+        for name, text, label in rows[split]:
+            st, _ = style_and_variant(name)
+            key = st if split in ("train", "valid") else name
             if key not in seen:
                 seen.add(key)
                 prev.append("## %s  (%s, truth: %s)\n\n```\n%s\n```\n" % (name, split, label, text))
     (out / "preview.md").write_text("# One digest per style, and every exam case\n\n" + "\n".join(prev), encoding="utf-8")
 
     print("wrote %s" % out)
-    for split in ("train", "valid", "exam"):
+    for split in SPLITS:
         rs = rows[split]
-        labels = {}
-        for _, _, l in rs:
-            labels[l] = labels.get(l, 0) + 1
+        if split == "exam2" and not rs:
+            print("  exam2 not written: no evidence in %s (run: make exam2-evidence)" % a.exam2_evidence)
+            continue
+        labels = collections.Counter(l for _, _, l in rs)
         sizes = sorted(len(t) for _, t, _ in rs)
         print("  %-5s %3d rows, %2d labels, text length median %d, longest %d" % (split, len(rs), len(labels), sizes[len(sizes) // 2] if sizes else 0, sizes[-1] if sizes else 0))
+    kinds = collections.Counter(m[4] for m in meta if m[0] in ("train", "valid"))
+    print("  training rows by kind: " + ", ".join("%s %d" % kv for kv in sorted(kinds.items())))
+    share = sum(1 for _, _, l in rows["train"] if l == CANNOT)
+    print("  %s is %d of %d train rows" % (CANNOT, share, len(rows["train"])))
     if exam_hard:
         print("  exam rows with no logs saved (the text cannot show the cause; they stay in the exam): " + ", ".join(sorted(exam_hard)))
-    if skipped:
-        print("  left out (the cause shows only in logs and no logs were saved): " + ", ".join(sorted(skipped)))
-    cut = sum(1 for _, _, _, _, n, _ in meta if n >= TOTAL_CHARS)
+    cut = sum(1 for m in meta if m[5] >= TOTAL_CHARS)
     print("  rows cut at the %d-character limit: %d of %d" % (TOTAL_CHARS, cut, len(meta)))
-    missing = sorted(set(l for _, _, l in rows["exam"]) - set(l for _, _, l in rows["train"] + rows["valid"]))
+    have = set(l for _, _, l in rows["train"] + rows["valid"])
+    missing = sorted(set(l for _, _, l in rows["exam"] + rows["exam2"]) - have)
     if missing:
         print("  WARNING: exam labels with no training row: " + ", ".join(missing))
 

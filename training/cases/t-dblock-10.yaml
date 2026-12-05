@@ -1,0 +1,23 @@
+# expect: DB_LOCK
+# symptom: saving changes in thumbnailer fails or takes forever
+# set: train
+# service: -
+# verify: logs_have thumbnailer 'Lock wait timeout|lock timeout|row lock'
+# must-mention: (lock|ledger_entries)
+# simulated: the app only prints database-lock errors; there is no real database
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: thumbnailer, namespace: la-acc-t-dblock-10}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: thumbnailer}}
+  template:
+    metadata: {labels: {app: thumbnailer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do echo 'WARN: ledger_entries row lock held by session 4896 for 45s; request timed out'; sleep 3; done

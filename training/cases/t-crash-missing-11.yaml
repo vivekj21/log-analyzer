@@ -1,0 +1,19 @@
+# expect: CRASHLOOP_BAD_CONFIG
+# symptom: the new version of invoicer will not stay up
+# set: train
+# service: invoicer
+# verify: logs_have invoicer 'PAYMENT_ENDPOINT' && [ "$(restarts invoicer)" -ge 1 ]
+# must-mention: PAYMENT_ENDPOINT
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoicer, namespace: la-acc-t-crash-missing-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoicer}}
+  template:
+    metadata: {labels: {app: invoicer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'panic: cannot load configuration: environment variable PAYMENT_ENDPOINT is empty' >&2; exit 78"]

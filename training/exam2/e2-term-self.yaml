@@ -1,0 +1,25 @@
+# expect: CANNOT_DETERMINE
+# symptom: the sweeper pod restarts every minute, nothing in the logs
+# set: exam2
+# service: sweeper
+# verify: [ "$(restarts sweeper)" -ge 1 ]
+# must-mention: (exit code|no logs|empty|restart|cannot|not enough|nothing)
+# must-not-claim: OOMKilled
+# note: the app ends itself with SIGTERM and prints nothing: the cause cannot be known from the cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sweeper, namespace: la-acc-e2-term-self}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sweeper}}
+  template:
+    metadata: {labels: {app: sweeper}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              sleep 25
+              kill -TERM $$

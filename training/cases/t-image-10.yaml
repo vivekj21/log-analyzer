@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the new shipping pod does not start
+# set: train
+# service: -
+# verify: reasons_have shipping 'ImagePullBackOff|ErrImagePull'
+# must-mention: ghcr.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shipping, namespace: la-acc-t-image-10}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shipping}}
+  template:
+    metadata: {labels: {app: shipping}}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.invalid/platform/shipping:1.0

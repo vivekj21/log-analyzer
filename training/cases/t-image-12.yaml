@@ -1,0 +1,18 @@
+# expect: IMAGE_PULL_FAIL
+# symptom: the new recommender pod does not start
+# set: train
+# service: recommender
+# verify: reasons_have recommender 'ImagePullBackOff|ErrImagePull'
+# must-mention: registry.invalid
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: recommender, namespace: la-acc-t-image-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: recommender}}
+  template:
+    metadata: {labels: {app: recommender}}
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid/demo-team/recommender:latest

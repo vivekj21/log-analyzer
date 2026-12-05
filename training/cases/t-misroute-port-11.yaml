@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: shipping fails to reach geocoder
+# set: train
+# service: shipping
+# verify: logs_have shipping 'refused|can.t connect' && logs_have geocoder 'listening on 8080'
+# must-mention: (9090|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-misroute-port-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: geocoder, namespace: la-acc-t-misroute-port-11}
+spec:
+  selector: {app: geocoder}
+  ports: [{port: 8000, targetPort: 9090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: shipping, namespace: la-acc-t-misroute-port-11}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shipping}}
+  template:
+    metadata: {labels: {app: shipping}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://geocoder:8000/ failed: $(wget -q -T 3 -O- http://geocoder:8000/ 2>&1 | head -c 150)"
+                sleep 5
+              done
