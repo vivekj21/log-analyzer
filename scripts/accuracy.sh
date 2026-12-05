@@ -156,6 +156,8 @@ cleanup() {
 trap cleanup EXIT
 kubectl config use-context "k3d-$NAME" >/dev/null || exit 1
 case "$(kubectl config current-context)" in k3d-*) ;; *) echo "refusing: not a k3d context"; exit 1;; esac
+# k3d says "created" a moment before the node registers; "wait --all" on zero nodes fails at once, so wait for a node first
+for _ in $(seq 1 60); do [ -n "$(kubectl get nodes -o name 2>/dev/null)" ] && break; sleep 2; done
 kubectl wait --for=condition=Ready node --all --timeout=120s || exit 1
 
 echo "== starting $(echo $CASES | wc -w) apps"
