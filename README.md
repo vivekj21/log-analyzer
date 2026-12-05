@@ -173,7 +173,7 @@ Log Analyzer is an early release. A few habits keep you safe:
 
 ```bash
 make ci           # the full check, same as GitHub; free, needs no key
-make hooks        # run it before every git push
+make hooks        # secret scan before every commit, make ci before every git push
 make check-model  # can my key use this model?
 make eval-live    # re-run the attack tests on the current model (costs money)
 ```

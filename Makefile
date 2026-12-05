@@ -75,6 +75,7 @@ helm-lint:
 
 hooks:
 > @printf '#!/bin/sh\nmake ci\n' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push && echo "pre-push hook installed: make ci runs before every push"
+> @printf '#!/bin/sh\nexec ./scripts/check-no-secrets.sh\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit && echo "pre-commit hook installed: the secret scan runs before every commit"
 
 .PHONY: k3d-e2e
 k3d-e2e:

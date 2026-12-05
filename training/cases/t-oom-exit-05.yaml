@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: the translator pod restarts every minute
+# set: train
+# service: translator
+# verify: exit_code_is translator 137 && ! reasons_have translator 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: translator, namespace: la-acc-t-oom-exit-05}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: translator}}
+  template:
+    metadata: {labels: {app: translator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO translator starting"
+              echo "INFO loading the price table into memory"
+              yes | tr -d '\n' | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 48Mi}

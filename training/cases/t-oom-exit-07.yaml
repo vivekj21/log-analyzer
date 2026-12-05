@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting after it loads data
+# set: train
+# service: geocoder
+# verify: exit_code_is geocoder 137 && ! reasons_have geocoder 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geocoder, namespace: la-acc-t-oom-exit-07}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geocoder}}
+  template:
+    metadata: {labels: {app: geocoder}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO geocoder starting"
+              echo "INFO loading the customer list into memory"
+              head -c 301989888 /dev/zero | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 96Mi}

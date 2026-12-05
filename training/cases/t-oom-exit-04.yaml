@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: pod keeps restarting after it loads data
+# set: train
+# service: -
+# verify: exit_code_is gateway 137 && ! reasons_have gateway 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: la-acc-t-oom-exit-04}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gateway}}
+  template:
+    metadata: {labels: {app: gateway}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO gateway starting"
+              echo "INFO loading the product index into memory"
+              yes | tr -d '\n' | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 64Mi}

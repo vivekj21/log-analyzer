@@ -105,6 +105,23 @@ def s_oom(rng, a, b):
                 mentions=["(OOM|memory)"], body=body)
 
 
+def s_oom_exit(rng, a, b):
+    """A memory hog that runs as a CHILD of the start script, so only the child is killed and the container ends with
+    exit code 137 and the reason "Error": the pod description never says OOMKilled. The cause is the same as in the
+    style "oom"; the evidence has another shape."""
+    limit = pick(rng, [48, 64, 96, 128])
+    hog = pick(rng, ["head -c %d /dev/zero | tail" % (limit * 3 * 1024 * 1024), "cat /dev/zero | tail", "yes | tr -d '\\n' | tail"])
+    what = pick(rng, ["the price table", "the product index", "yesterday's orders", "the customer list", "the image cache"])
+    script = 'echo "INFO %s starting"\necho "INFO loading %s into memory"\n%s\n' % (a, what, hog)
+    body = dep(a, ctr("busybox:1.36", script=script, extra="resources:\n  requests: {memory: 20Mi}\n  limits: {memory: %dMi}\n" % limit))
+    return dict(expect="OOM_KILLED", symptom=pick(rng, ["the %s pod restarts every minute" % a, "%s keeps going away and coming back" % a,
+                                                        "pod keeps restarting after it loads data"]),
+                service=svc_hdr(rng, a), verify="exit_code_is %s 137 && ! reasons_have %s 'OOMKilled'" % (a, a),
+                mentions=["(OOM|memory|137)"],
+                note="the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description",
+                body=body)
+
+
 def s_image(rng, a, b):
     host = pick(rng, ["registry.invalid", "images.invalid", "ghcr.invalid", "mirror.invalid"])
     org = pick(rng, ["acme-shop", "platform", "demo-team", "internal"])
@@ -409,6 +426,7 @@ STYLES = [
     ("rbac", s_rbac), ("misroute-selector", s_misroute_selector), ("misroute-port", s_misroute_port),
     ("unsched-cpu", s_unsched_cpu), ("unsched-memory", s_unsched_mem), ("unsched-selector", s_unsched_selector),
     ("silent-exit", s_silent_exit), ("silent-started", s_silent_started),
+    ("oom-exit", s_oom_exit),     # added last: the styles above, and their evidence, stay exactly as they were
 ]
 
 

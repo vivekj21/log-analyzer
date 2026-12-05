@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 TOTAL_CHARS = 1800            # about 500 tokens: what the English model reads
-SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 520, "service": 110}
+SECTION_CHARS = {"symptom": 130, "pods": 230, "events": 640, "details": 420, "logs": 520, "service": 110, "target": 110}
 
 NODE_RE = re.compile(r"k3d-la-acc-[0-9]+-(?:server|agent)-[0-9]+")
 NS_RE = re.compile(r"la-acc-[a-z0-9-]*[a-z0-9]")
@@ -196,6 +196,53 @@ def d_service(text):
     return "service: " + (clip(norm(t), 120) if t else "none")
 
 
+ENDPOINT_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
+POD_ROW_RE = re.compile(r"^\s*\S+\s+(\d+)/(\d+)\s+(\S+)\s+\d+", re.M)
+
+
+def split_target(outputs):
+    """(main outputs, the lookup of the Service the pod called). The lookup is the get_service_endpoints and list_pods
+    that come AFTER the pod description and the pod logs (the collector asks for them only once it has read the logs);
+    the caller's own Service and the pod list come before. Cases collected before the lookup existed have none."""
+    first = {}
+    for i, (t, _) in enumerate(outputs):
+        first.setdefault(t, i)
+    cut = max([first[t] for t in ("describe_pod", "get_pod_logs") if t in first], default=-1)
+    main, target = [], {}
+    for i, (t, x) in enumerate(outputs):
+        if i > cut >= 0 and t in ("get_service_endpoints", "list_pods"):
+            target.setdefault(t, x)
+        else:
+            main.append((t, x))
+    return main, target
+
+
+def d_target(svc_text, pods_text=None):
+    """The Service that the failing pod tried to reach (the collector looks it up when the logs name a host):
+    'target translator: service found, endpoints none, 0 pods match'. pods_text is the pod list made with that Service's
+    selector. With one target, the one lookup of a case is about it."""
+    t = svc_text.strip()
+    m = re.search(r'services? "([^"]+)" not found', t)
+    if m or t.startswith("[error"):
+        return "target %s: service not found" % (norm(m.group(1)) if m else "?")
+    name = re.search(r"^Name:\s+(\S+)", t, re.M)
+    out = "target %s: service found" % (norm(name.group(1)) if name else "?")
+    sel = re.search(r"^Selector:\s+(\S+)", t, re.M)
+    if not sel or sel.group(1) == "<none>":
+        out += ", no selector"
+    else:
+        out += ", selector " + clip(norm(sel.group(1)), 40)     # a selector that is not the Service's own name often points at a typo
+    ep = re.search(r"^Endpoints:\s*(.*)$", t, re.M)
+    if ep is not None:
+        n = len(ENDPOINT_RE.findall(ep.group(1)))
+        out += ", endpoints " + (str(n) if n else "none")
+    if pods_text is not None:
+        rows = POD_ROW_RE.findall(pods_text)
+        ready = sum(1 for a, b, st in rows if a == b and st == "Running")
+        out += ", %d pods match" % len(rows) + (", %d ready" % ready if rows else "")
+    return out
+
+
 def trim_lines(block, limit, keep_end=False):
     """Cut a multi-line block to limit characters by dropping whole lines (from the end, or from the start for logs)."""
     if len(block) <= limit:
@@ -210,6 +257,7 @@ def trim_lines(block, limit, keep_end=False):
 
 def digest(symptom, outputs, with_symptom=True):
     """outputs: list of (tool, text). Returns the digest text."""
+    outputs, target = split_target(outputs)
     by = {}
     for tool, text in outputs:
         by[tool] = text
@@ -226,6 +274,8 @@ def digest(symptom, outputs, with_symptom=True):
         parts.append(trim_lines(d_logs(by["get_pod_logs"]), SECTION_CHARS["logs"]))
     if "get_service_endpoints" in by:
         parts.append(clip(d_service(by["get_service_endpoints"]), SECTION_CHARS["service"]))
+    if "get_service_endpoints" in target:
+        parts.append(clip(d_target(target["get_service_endpoints"], target.get("list_pods")), SECTION_CHARS["target"]))
     text = "\n".join(parts)
     return text if len(text) <= TOTAL_CHARS else text[: TOTAL_CHARS - 1] + "…"
 
@@ -287,7 +337,10 @@ def exam2_names():
 
 
 def strip_logs(outputs):
-    return [(t, x) for t, x in outputs if t != "get_pod_logs"]
+    """The same case as a collector would have seen it with no logs. The collector looks up the Service a pod called only
+    because the logs name it, so the lookup goes with the logs."""
+    main, _ = split_target(outputs)
+    return [(t, x) for t, x in main if t != "get_pod_logs"]
 
 
 CANNOT = "CANNOT_DETERMINE"

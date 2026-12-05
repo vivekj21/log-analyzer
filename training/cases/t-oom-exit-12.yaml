@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: catalog keeps going away and coming back
+# set: train
+# service: catalog
+# verify: exit_code_is catalog 137 && ! reasons_have catalog 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-t-oom-exit-12}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO catalog starting"
+              echo "INFO loading yesterday's orders into memory"
+              yes | tr -d '\n' | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 48Mi}

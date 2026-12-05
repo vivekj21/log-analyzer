@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: the notifier pod restarts every minute
+# set: train
+# service: notifier
+# verify: exit_code_is notifier 137 && ! reasons_have notifier 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notifier, namespace: la-acc-t-oom-exit-01}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: notifier}}
+  template:
+    metadata: {labels: {app: notifier}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO notifier starting"
+              echo "INFO loading the image cache into memory"
+              yes | tr -d '\n' | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 128Mi}

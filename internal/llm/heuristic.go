@@ -18,8 +18,9 @@ var podNameRegex = regexp.MustCompile(`([a-zA-Z0-9][-a-zA-Z0-9]+-[a-z0-9]+-[a-z0
 // It remembers, per investigation, what the pod table of the first prompt showed, so that the
 // later tool output (which has no pod table) is judged against the same facts.
 type HeuristicModel struct {
-	mu     sync.Mutex
-	tables map[string]podTableState
+	mu      sync.Mutex
+	tables  map[string]podTableState
+	targets map[string]*targetState // the target-Service lookup in progress (heuristic_target.go)
 }
 
 // heuristicLogLines is how many of the newest log lines the rule-based model reads. 1000 covers far more
@@ -27,7 +28,15 @@ type HeuristicModel struct {
 const heuristicLogLines = "1000"
 
 func NewHeuristicModel() *HeuristicModel {
-	return &HeuristicModel{tables: map[string]podTableState{}}
+	return &HeuristicModel{tables: map[string]podTableState{}, targets: map[string]*targetState{}}
+}
+
+// Forget releases what is kept for an investigation that ended without a final round.
+func (h *HeuristicModel) Forget(invID string) {
+	h.mu.Lock()
+	delete(h.tables, invID)
+	delete(h.targets, invID)
+	h.mu.Unlock()
 }
 
 func (h *HeuristicModel) Analyze(ctx context.Context, invID, prompt string) (*AnalysisResult, error) {
@@ -78,14 +87,21 @@ func (h *HeuristicModel) SendToolResults(ctx context.Context, invID string, r []
 		}
 	}
 
+	// A call to another Service that failed: look at that Service and its pods (heuristic_target.go).
+	// The rules below still read only what they read before, so the answer does not change.
+	calls, text := h.nextTargetStep(invID, r, combined.String())
+	if len(calls) > 0 {
+		return &AnalysisResult{HasToolCalls: true, FunctionCalls: calls}, nil
+	}
+
 	h.mu.Lock()
 	tbl, known := h.tables[invID]
 	delete(h.tables, invID)
 	h.mu.Unlock()
 	if !known {
-		tbl = tableState(combined.String())
+		tbl = tableState(text)
 	}
-	if cat, expl, ev, ok := matchRules(combined.String(), tbl); ok {
+	if cat, expl, ev, ok := matchRules(text, tbl); ok {
 		return &AnalysisResult{TextResponse: formatHeuristicReport(cat, expl, ev)}, nil
 	}
 

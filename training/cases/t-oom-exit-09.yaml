@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: cart keeps going away and coming back
+# set: train
+# service: cart
+# verify: exit_code_is cart 137 && ! reasons_have cart 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: the container ends with exit code 137 and reason Error, with no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cart, namespace: la-acc-t-oom-exit-09}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cart}}
+  template:
+    metadata: {labels: {app: cart}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO cart starting"
+              echo "INFO loading the image cache into memory"
+              head -c 301989888 /dev/zero | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 96Mi}
