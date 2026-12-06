@@ -103,12 +103,14 @@ one had its error line buried above the last 8 log lines (`long-noisy-log`), and
 That exam was read once, so it is no longer a clean held-out test. Changes made because of it: the digest keeps the
 error-like log lines, the abstention rows, our own calibration, more variants, and Exam 2 (written before any of these changes were measured).
 
-**Later runs (after the collector looked up the target Service, step 62 and later).** Exam 2: 15 of 17 right (88%). Exam 3
+**Later runs (after the collector looked up the target Service, step 62 and later).** Exam 2 (previous run, clean then): 15 of 17 right (88%). Exam 3
 (15 fresh cases, read once, 3 seeds, seed 0 chosen by validation): 13 of 15 right (87%). Temperature 2.70 fitted on valid + calib:
 both wrong answers were below 80% sure (57%, 71%) and none was wrong at 80% or more. Per shape: `DEPENDENCY_DOWN` 3/3, `DNS_FAIL` 3/3,
 `OOM_KILLED` 3/3, `SERVICE_MISROUTE` 4/6. The two misses: a selector typo whose digest line (`endpoints none, 0 pods match, 0 pods named
 billing-svc-*`) is word for word the dependency-down shape (a limit of the digest, the same as `e2-misroute-typo`), and a selector/version
-mismatch the model called `DNS_FAIL` (cause not known). Exam 3 is spent. Summary for readers: [docs/LAYA.md](../docs/LAYA.md).
+mismatch the model called `DNS_FAIL` (cause not known). Regression checks of this model (exams already read, so not clean): exam 2 14 of 17 (82%), 80%-sure and wrong in 2; first exam 24 of 33
+(73%), held-out 6 of 11 (55%), 80%-sure and wrong in 3 (the first run scored 28 of 33). So the five exam-3 shapes improved while the older,
+broader exams did not hold: bar 2 is not met on either. Exam 3 is spent. Summary for readers: [docs/LAYA.md](../docs/LAYA.md).
 
 ## Known limits
 

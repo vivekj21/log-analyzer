@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 Laya is a small program that reads a text and picks one answer from a list. It runs on a normal computer and says how sure it is. In December 2026 we tested it as a possible **optional second opinion**: after the AI model names the cause of a problem, Laya names it too, and the report says whether they agree.
 
-We set the bar before running the test. Laya, used as it comes, did not reach it. We then trained it on our own labelled cases, and on a small fresh exam it reached the bar (see [Second try](#second-try-trained-on-our-own-cases)). **Status: Log Analyzer does not use Laya yet.** Nothing in the product calls it, and the trained weights are not published. This page records what we did, what we saw and why, so that anyone can check it, repeat it, or pick it up again.
+We set the bar before running the test. Laya, used as it comes, did not reach it. We then trained it on our own labelled cases, and on a small fresh exam of five shapes it reached the bar, but on two older, broader exams it did not (see [Second try](#second-try-trained-on-our-own-cases)). **Status: Log Analyzer does not use Laya yet.** Nothing in the product calls it, and the trained weights are not published. This page records what we did, what we saw and why, so that anyone can check it, repeat it, or pick it up again.
 
 ## First try: result
 
@@ -61,20 +61,28 @@ The full reports, case by case: [english](laya-results/2026-12-02-english.md), [
 | Wrong and at least 80% sure | 0 (the two wrong answers were 57% and 71% sure) |
 | The three bars above | all met |
 
-By shape: `DEPENDENCY_DOWN` 3/3, `DNS_FAIL` 3/3, `OOM_KILLED` 3/3, `SERVICE_MISROUTE` 4/6. An earlier exam of 17 cases gave 15 right (88%), but it was run before the last collector change, so the two are not directly comparable.
+By shape: `DEPENDENCY_DOWN` 3/3, `DNS_FAIL` 3/3, `OOM_KILLED` 3/3, `SERVICE_MISROUTE` 4/6. 
+**The same model on the older exams.** Both were read before, so they are checks, not clean results.
+
+| Exam | Right | 80%-sure answers right | Wrong and 80% sure |
+|---|---|---|---|
+| Exam 2 (17 cases) | 14 (82%) | 12 of 15 | 2 |
+| First exam (33 cases) | 24 (73%); the 11 held-out: 6 (55%) | 23 of 28 | 3 |
+
+Bar 2 is not met on either, and bar 1 is not met on the held-out cases of the first exam. The previous training run scored 15 of 17 on exam 2 and the first run 28 of 33 on the first exam, so training for the five exam-3 shapes did not carry over to the broader exams. The exam-3 result alone is therefore not enough to call the model good.
 
 **What this does not show.**
 
-- 15 cases is small: one case is 7 points. The exam covers five shapes, not all 16 causes.
+- 15 cases is small: one case is 7 points. The exam covers five shapes, not all 16 causes. The broader older exams above are the better guide to how it does on shapes it was not tuned for.
 - Both misses are a Service selector typo or version mismatch. In one, the evidence the collector keeps reads exactly like a dependency that is down, so no model could tell them apart from it. A fix would change the collector, not the model.
 - The five shapes were chosen after an earlier exam showed them to be weak, and the training data was extended for them. The exam itself is fresh, but the project was not blind to those shapes.
 - It was not tried on clusters other than our own test cluster, and it was not compared with an AI model's answer.
 
-**What would make it usable.** Wiring it in as an optional second opinion, a way to ship the weights, and a larger exam on other clusters. None of these is done.
+**What would make it usable.** A model that meets the bar on a broad, fresh exam (not only five shapes), then wiring it in as an optional second opinion and a way to ship the weights. None of these is done.
 
 ## What would change the decision
 
-A second opinion that agrees with the AI model's answer is only worth adding if it is right on a larger exam from other clusters, with the same bar. The trained model met the bar on 15 cases of our own test cluster; that is a reason to continue, not yet a reason to ship. More labelled cases and cases from other clusters are the real limit. `--save-tool-output` keeps the same evidence for any cluster you investigate.
+A second opinion that agrees with the AI model's answer is only worth adding if it is right on a larger exam from other clusters, with the same bar. The trained model met the bar on a narrow exam of 15 cases of our own test cluster and missed it on two broader older ones; that is a reason to keep working on the data, not yet a reason to ship. More labelled cases and cases from other clusters are the real limit. `--save-tool-output` keeps the same evidence for any cluster you investigate.
 
 ## Repeat or extend the test
 
