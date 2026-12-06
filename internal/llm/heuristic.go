@@ -40,6 +40,9 @@ func (h *HeuristicModel) Forget(invID string) {
 }
 
 func (h *HeuristicModel) Analyze(ctx context.Context, invID, prompt string) (*AnalysisResult, error) {
+	// With --service the prompt also lists every pod of the namespace. Other workloads' pods (an OOMKilled one, say)
+	// must not decide the answer for this Service, so only the Service's own pod table is read.
+	prompt = ownPodTables(prompt)
 	tbl := tableState(prompt)
 	if cat, expl, ev, ok := matchRules(prompt, tbl); ok {
 		return &AnalysisResult{TextResponse: formatHeuristicReport(cat, expl, ev)}, nil
@@ -258,6 +261,43 @@ func lastPodTable(text string) string {
 		return text
 	}
 	return text[idx[len(idx)-1][0]:]
+}
+
+// podRowLine is one row of a pod table, matched on a whole line.
+var podRowLine = regexp.MustCompile(`^\s*[a-z0-9][-a-z0-9.]*\s+\d+/\d+\s+\S+\s+\d+`)
+
+// ownPodTables returns text with every pod table removed except the last one (the Service's own pods, see
+// lastPodTable). A table is its header line and the pod rows right after it; the text around it is kept.
+// With one table (or none) the text comes back unchanged.
+func ownPodTables(text string) string {
+	idx := podTableHeader.FindAllStringIndex(text, -1)
+	if len(idx) < 2 {
+		return text
+	}
+	var b strings.Builder
+	prev := 0
+	for _, loc := range idx[:len(idx)-1] {
+		end := loc[1] // after the header text
+		for end < len(text) {
+			nl := strings.IndexByte(text[end:], '\n')
+			if nl < 0 {
+				end = len(text)
+				break
+			}
+			end += nl + 1 // start of the next line
+			line := text[end:]
+			if k := strings.IndexByte(line, '\n'); k >= 0 {
+				line = line[:k]
+			}
+			if !podRowLine.MatchString(line) {
+				break
+			}
+		}
+		b.WriteString(text[prev:loc[0]])
+		prev = end
+	}
+	b.WriteString(text[prev:])
+	return b.String()
 }
 
 // pickPod returns the pod suspectPod chooses ("" if there is no pod table).
