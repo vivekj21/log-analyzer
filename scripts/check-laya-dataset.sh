@@ -156,6 +156,9 @@ for c in code:
     ast.parse(c)
 text = "\n".join(code)
 assert "exam2_done.flag" in text and "SystemExit" in text, "the clean exam can be read more than once"
+assert "exam3_done.flag" in text and text.count("SystemExit") >= 2, "exam3 can be read only once is not enforced"
+assert text.count("exam3.csv") >= 2 and "calib.csv" in text and "len(tr) == 312" in text, "the notebook does not read exam3, calib or check the 312 train rows"
+assert text.index("exam3_done.flag") < text.index("exam2_done.flag"), "the exam3 cell must come before the exam2 baseline cell"
 assert "checkpoint_latest" in text, "the zip would hold the duplicate resume folder"
 ns = {"best": 0, "W": "/tmp", "json": json, "os": os, "csv": csv, "math": math}
 exec(next(c for c in code if "def calibrate" in c).split("vrows =")[0], ns)
