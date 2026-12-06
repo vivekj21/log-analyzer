@@ -2,9 +2,9 @@
 
 Back to the [README](../README.md).
 
-Laya is a small program that reads a text and picks one answer from a list. It runs on a normal computer and says how sure it is. In December 2026 we tested it as a possible **optional second opinion**: after the AI model names the cause of a problem, Laya names it too, and the report says whether they agree.
+Laya is a small program that reads a text and picks one answer from a list. It runs on a normal computer and says how sure it is. In December 2026 it was tested as a possible **optional second opinion**: after the AI model names the cause of a problem, Laya names it too, and the report says whether they agree.
 
-We set the bar before running the test. Laya, used as it comes, did not reach it. We then trained it on our own labelled cases, and on a small fresh exam of five shapes it reached the bar, but on two older, broader exams it did not (see [Second try](#second-try-trained-on-our-own-cases)). **Status: Log Analyzer does not use Laya yet.** Nothing in the product calls it, and the trained weights are not published. This page records what we did, what we saw and why, so that anyone can check it, repeat it, or pick it up again.
+The bar was written down before the first run. Laya, used as it comes, did not reach it. It was then trained on labelled cases from this project: on a small fresh exam of five shapes it reached the bar, but on two older, broader exams it did not (see [Second try](#second-try-trained-on-cases-from-this-project)). **Status: Log Analyzer does not use Laya yet.** Nothing in the product calls it, and the trained weights are not published. This page records what was done, what was seen and why, so that anyone can check it, repeat it, or pick it up again.
 
 ## First try: result
 
@@ -25,31 +25,31 @@ Neither model met any of the three. Laya was never 80% sure: its highest confide
 
 The full reports, case by case: [english](laya-results/2026-12-02-english.md), [typed-decisions](laya-results/2026-12-02-typed-decisions.md).
 
-## First try: Laya as shipped, what we did
+## First try: Laya as shipped, what was done
 
-- We kept the masked tool output that the rule-based mode collected from each of the 33 test apps of the [accuracy run](ACCURACY.md), with the known cause beside it.
-- We asked a Laya server (version 0.5.10, on a laptop CPU, no graphics card) one question per case: which of the 16 causes explains the problem. The cause descriptions are the same ones the AI models get, unchanged.
-- We tried two Laya models and two ways of asking (Laya's own limits, and a wider reading window). The way of asking was chosen on the dev cases only, so the held-out numbers are not tuned.
+- The masked tool output that the rule-based mode collected from each of the 33 test apps of the [accuracy run](ACCURACY.md) was kept, with the known cause beside it.
+- A Laya server (version 0.5.10, on a laptop CPU, no graphics card) was asked one question per case: which of the 16 causes explains the problem. The cause descriptions are the same ones the AI models get, unchanged.
+- Two Laya models and two ways of asking were tried (Laya's own limits, and a wider reading window). The way of asking was chosen on the dev cases only, so the held-out numbers are not tuned.
 - The code that did this is `scripts/laya-probe.py`, from commit `bf84160`.
 
 ## First try: why it did not work out
 
-- **Laya was not trained for this job.** Its own pages say the shipped models work without training, but that accuracy rises when they are adapted with examples from your own area. We used them as shipped.
+- **Laya was not trained for this job.** Its own pages say the shipped models work without training, but that accuracy rises when they are adapted with examples from your own area. They were used as shipped.
 - **The answers collapsed onto a few causes.** With the `english` model, 22 of 33 answers were `DEPENDENCY_DOWN`. The `typed-decisions` model spread its answers over 11 causes, mostly wrongly. Laya was right most often where the text names the cause directly, for example an out-of-memory kill or an unschedulable pod.
 - **It was not a question of text length.** With the wider window Laya read every case in full, and the result was no better.
 - **It was never sure.** A second opinion is only useful if "agrees" and "disagrees" mean something, and with confidence this low they would not.
-- **We have few labelled cases.** Laya describes a lighter way to adapt it with labelled examples. Its pages give a floor of 35 rows for that to work at all, and a few hundred before a decision rule built on its confidence can be trusted. We have 33 cases, 22 of them dev. For scale: Laya's own `typed-decisions` model was fine-tuned on 6,000 labelled decisions, and a community fine-tune of Laya used about 43,000 items.
+- **Few labelled cases existed.** Laya describes a lighter way to adapt it with labelled examples. Its pages give a floor of 35 rows for that to work at all, and a few hundred before a decision rule built on its confidence can be trusted. There were 33 cases, 22 of them dev. For scale: Laya's own `typed-decisions` model was fine-tuned on 6,000 labelled decisions, and a community fine-tune of Laya used about 43,000 items.
 
 ## First try: what it does not show
 
-- It says nothing about Laya adapted with labelled examples or fine-tuned. We did not try that, because the labelled data it needs is far larger than our 33 cases. Laya ships its own tools for it (a command-line trainer, `laya-train`, and a notebook for Kaggle's free GPUs), so anyone with enough labelled cases can try.
+- It says nothing about Laya adapted with labelled examples or fine-tuned. This was not tried in the first round, because the labelled data it needs is far larger than the 33 cases. Laya ships its own tools for it (a command-line trainer, `laya-train`, and a notebook for Kaggle's free GPUs), so anyone with enough labelled cases can try.
 - The 33 cases are the project's own small test apps, so the result may differ on other clusters.
 - The server reported the same revision identifier for both models, so the reports alone cannot confirm that the second run used different weights. The answers did differ.
 - Other classifiers were not tested. Whether Laya agrees with an AI model's answer was not measured, because the bar was not met.
 
-## Second try: trained on our own cases
+## Second try: trained on cases from this project
 
-**Where the data comes from.** Not from production, and not made-up text. A script (`scripts/gen_training_cases.py`) writes 345 small broken apps: 28 ways a fault looks, in several variants each (other names, numbers, ports, images, log lines), covering all 16 causes. Each app was deployed on a real k3d cluster, and the evidence is what Log Analyzer's own rule-based collector read from that cluster (pods, events, describe, logs, the Service a failing pod tried to reach). The cause of each case is known because we put the fault there. A few styles are simulated: a database lock or a dependency that is down is shown by an app that prints the error lines, not by a real database (marked `# simulated:` in the case file). The exams are written by hand, separately, and never trained on.
+**Where the data comes from.** Not from production, and not made-up text. A script (`scripts/gen_training_cases.py`) writes 345 small broken apps: 28 ways a fault looks, in several variants each (other names, numbers, ports, images, log lines), covering all 16 causes. Each app was deployed on a real k3d cluster, and the evidence is what Log Analyzer's own rule-based collector read from that cluster (pods, events, describe, logs, the Service a failing pod tried to reach). The cause of each case is known because the fault was put there on purpose. A few styles are simulated: a database lock or a dependency that is down is shown by an app that prints the error lines, not by a real database (marked `# simulated:` in the case file). The exams are written by hand, separately, and never trained on.
 
 **Training.** Laya's own trainer (`laya-train`) on a free Kaggle GPU, 312 training rows and 105 validation rows, three seeds, the best seed chosen on validation only. Confidence was calibrated on separate cases, so that "80% sure" means about 80% right. Details: [training/README.md](../training/README.md).
 
@@ -76,13 +76,13 @@ Bar 2 is not met on either, and bar 1 is not met on the held-out cases of the fi
 - 15 cases is small: one case is 7 points. The exam covers five shapes, not all 16 causes. The broader older exams above are the better guide to how it does on shapes it was not tuned for.
 - Both misses are a Service selector typo or version mismatch. In one, the evidence the collector keeps reads exactly like a dependency that is down, so no model could tell them apart from it. A fix would change the collector, not the model.
 - The five shapes were chosen after an earlier exam showed them to be weak, and the training data was extended for them. The exam itself is fresh, but the project was not blind to those shapes.
-- It was not tried on clusters other than our own test cluster, and it was not compared with an AI model's answer.
+- It was not tried on clusters other than the project's own test cluster, and it was not compared with an AI model's answer.
 
 **What would make it usable.** A model that meets the bar on a broad, fresh exam (not only five shapes), then wiring it in as an optional second opinion and a way to ship the weights. None of these is done.
 
 ## What would change the decision
 
-A second opinion that agrees with the AI model's answer is only worth adding if it is right on a larger exam from other clusters, with the same bar. The trained model met the bar on a narrow exam of 15 cases of our own test cluster and missed it on two broader older ones; that is a reason to keep working on the data, not yet a reason to ship. More labelled cases and cases from other clusters are the real limit. `--save-tool-output` keeps the same evidence for any cluster you investigate.
+A second opinion that agrees with the AI model's answer is only worth adding if it is right on a larger exam from other clusters, with the same bar. The trained model met the bar on a narrow exam of 15 cases from the project's own test cluster and missed it on two broader older ones; that is a reason to keep working on the data, not yet a reason to ship. More labelled cases and cases from other clusters are the real limit. `--save-tool-output` keeps the same evidence for any cluster you investigate.
 
 ## Repeat or extend the test
 

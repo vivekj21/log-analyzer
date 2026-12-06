@@ -34,4 +34,4 @@ opened to the network. Per-user permissions, single sign-on and an audit trail a
 Ease of use comes first.
 
 ## Tried and not adopted
-A local classifier (Laya) as an optional second opinion in the report was tested and did not reach the bar we set, so it is not planned. What was done and why: [LAYA.md](LAYA.md). It could return if a classifier trained on labelled cases meets the same bar; more labelled cases come first.
+A local classifier (Laya) as an optional second opinion in the report was tested and did not reach the bar as shipped, and reached it only on a narrow exam after training, so it is not planned. What was done and why: [LAYA.md](LAYA.md). It could return if a classifier trained on labelled cases meets the same bar; more labelled cases come first.

@@ -1,8 +1,8 @@
 # Laya training experiment
 
-**What this is for.** Laya is the small local classifier we tested as a free second opinion (docs/LAYA.md). Used as it
+**What this is for.** Laya is the small local classifier that was tested as a free second opinion (docs/LAYA.md). Used as it
 comes ("zero-shot") it was not good enough to adopt. This folder is an experiment to *train* it (fine-tune it: teach it
-from examples) on tool output from broken apps whose cause we know.
+from examples) on tool output from broken apps whose cause is known.
 
 This is a separate experiment. It does not change the product, the Go code or the published scorecard.
 
@@ -90,7 +90,7 @@ is relabelled `CANNOT_DETERMINE` (`kind: relabelled`). This teaches the model to
 
 Settings, and why: `--base english`, `--loss soft-ce`, `--shuffle-options` (16 options per question), effective batch 8 and
 16 epochs (several hundred updates; with Laya's defaults a table this small would make only a few dozen, which the Laya docs show can stay at chance).
-The question is the plain list of the 16 labels (what `laya-train` builds from a CSV), not our long category descriptions:
+The question is the plain list of the 16 labels (what `laya-train` builds from a CSV), not the long category descriptions:
 the descriptions are about 300 tokens and would not fit the question budget.
 
 ## Results so far
@@ -101,7 +101,7 @@ failed (28 of 33 = 85%). The 5 wrong cases: three had no logs in their evidence 
 `postgres-bad-password`: a healthy pod and nothing else; Laya said `NO_FAULT` with 91% to 100% confidence),
 one had its error line buried above the last 8 log lines (`long-noisy-log`), and one is ambiguous (`dependency-chain`).
 That exam was read once, so it is no longer a clean held-out test. Changes made because of it: the digest keeps the
-error-like log lines, the abstention rows, our own calibration, more variants, and Exam 2 (written before any of these changes were measured).
+error-like log lines, the abstention rows, a calibration fitted on separate cases, more variants, and Exam 2 (written before any of these changes were measured).
 
 **Later runs (after the collector looked up the target Service, step 62 and later).** Exam 2 (previous run, clean then): 15 of 17 right (88%). Exam 3
 (15 fresh cases, read once, 3 seeds, seed 0 chosen by validation): 13 of 15 right (87%). Temperature 2.70 fitted on valid + calib:
