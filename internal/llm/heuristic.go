@@ -50,7 +50,7 @@ func (h *HeuristicModel) Analyze(ctx context.Context, invID, prompt string) (*An
 	// mentions a failure word. Logs alone often miss the cause (an out-of-memory kill is recorded
 	// in the pod description, not in its logs), so read both.
 	lower := strings.ToLower(prompt)
-	pod, suspicious := suspectPod(prompt)
+	pod, suspicious := suspectPod(lastPodTable(prompt))
 	if pod != "" && (suspicious || hasFailureWord(lower)) {
 		h.mu.Lock()
 		if h.tables == nil {
@@ -243,6 +243,21 @@ func suspectPod(text string) (pod string, suspicious bool) {
 		return best, true
 	}
 	return first, false
+}
+
+// podTableHeader starts every pod table that kubectl prints.
+var podTableHeader = regexp.MustCompile(`(?m)^NAME\s+READY\s+STATUS`)
+
+// lastPodTable returns the text from the last pod table on. An investigation of one Service lists the pods of the
+// whole namespace first and the pods of the Service's selector after it, so the last table is the Service's own: the
+// pod to look at is one of them, not whichever pod of the namespace happens to sort first. With one table (or
+// none) this is the whole text.
+func lastPodTable(text string) string {
+	idx := podTableHeader.FindAllStringIndex(text, -1)
+	if len(idx) < 2 {
+		return text
+	}
+	return text[idx[len(idx)-1][0]:]
 }
 
 // pickPod returns the pod suspectPod chooses ("" if there is no pod table).
