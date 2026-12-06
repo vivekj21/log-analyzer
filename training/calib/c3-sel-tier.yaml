@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the store page fails to load products
+# set: calib
+# service: store-ui
+# verify: logs_have store-ui 'refused|can.t connect' && [ -z "$(k get endpoints catalog -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog, namespace: la-acc-c3-sel-tier}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: catalog}}
+  template:
+    metadata: {labels: {app: catalog}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: catalog, namespace: la-acc-c3-sel-tier}
+spec:
+  selector: {app: catalog, tier: backend}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: store-ui, namespace: la-acc-c3-sel-tier}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: store-ui}}
+  template:
+    metadata: {labels: {app: store-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://catalog:8080/ failed: $(wget -q -T 3 -O- http://catalog:8080/ 2>&1 | head -c 150)"
+                sleep 5
+              done

@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the invoice download shows an error
+# set: calib
+# service: billing-ui
+# verify: logs_have billing-ui 'refused|can.t connect' && logs_have pdfgen 'listening on 4000'
+# must-mention: (40000|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pdfgen, namespace: la-acc-c3-port-b}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pdfgen}}
+  template:
+    metadata: {labels: {app: pdfgen}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 4000"
+              exec httpd -f -p 4000 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pdfgen, namespace: la-acc-c3-port-b}
+spec:
+  selector: {app: pdfgen}
+  ports: [{port: 4000, targetPort: 40000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: billing-ui, namespace: la-acc-c3-port-b}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: billing-ui}}
+  template:
+    metadata: {labels: {app: billing-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://pdfgen:4000/render failed: $(wget -q -T 3 -O- http://pdfgen:4000/render 2>&1 | head -c 150)"
+                sleep 5
+              done

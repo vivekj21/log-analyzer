@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the gallery fails to show pictures
+# set: calib
+# service: gallery
+# verify: logs_have gallery 'refused|can.t connect' && [ -z "$(k get endpoints media-svc -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: media, namespace: la-acc-c3-sel-svctypo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: media}}
+  template:
+    metadata: {labels: {app: media}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: media-svc, namespace: la-acc-c3-sel-svctypo}
+spec:
+  selector: {app: mediaa}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gallery, namespace: la-acc-c3-sel-svctypo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gallery}}
+  template:
+    metadata: {labels: {app: gallery}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://media-svc:8080/ failed: $(wget -q -T 3 -O- http://media-svc:8080/ 2>&1 | head -c 150)"
+                sleep 5
+              done

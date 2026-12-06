@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: search on the portal fails and shows errors
+# set: exam3
+# service: portal
+# verify: logs_have portal 'refused|can.t connect' && [ -z "$(k get endpoints search-gw -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: search-gw, namespace: la-acc-e3-sel-version}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: search-gw, version: v1}}
+  template:
+    metadata: {labels: {app: search-gw, version: v1}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: search-gw, namespace: la-acc-e3-sel-version}
+spec:
+  selector: {app: search-gw, version: v2}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: portal, namespace: la-acc-e3-sel-version}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: portal}}
+  template:
+    metadata: {labels: {app: portal}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://search-gw:8080/ failed: $(wget -q -T 3 -O- http://search-gw:8080/ 2>&1 | head -c 150)"
+                sleep 5
+              done

@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: the indexer pod restarts every few minutes
+# set: calib
+# service: indexer
+# verify: exit_code_is indexer 137 && ! reasons_have indexer 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: exit code 137 and reason Error, no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: indexer, namespace: la-acc-c3-oom-awk}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: indexer}}
+  template:
+    metadata: {labels: {app: indexer}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO indexer starting"
+              echo "INFO rebuilding the search index"
+              awk 'BEGIN{while(1) a[n++]="yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}'
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 56Mi}

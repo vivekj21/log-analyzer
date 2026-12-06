@@ -1,0 +1,51 @@
+# expect: DNS_FAIL
+# symptom: checkout shows errors when a customer places an order
+# set: exam3
+# service: checkout
+# verify: logs_have checkout 'bad address'
+# must-mention: inventroy
+# must-mention: (DNS|resolve|lookup|bad address|no such host)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: inventory, namespace: la-acc-e3-dns-swap}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: inventory}}
+  template:
+    metadata: {labels: {app: inventory}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: inventory, namespace: la-acc-e3-dns-swap}
+spec:
+  selector: {app: inventory}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout, namespace: la-acc-e3-dns-swap}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://inventroy:8080/stock failed: $(wget -q -T 3 -O- http://inventroy:8080/stock 2>&1 | head -c 150)"
+                sleep 5
+              done

@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the invoices page fails to show what is due
+# set: exam3
+# service: invoices-ui
+# verify: logs_have invoices-ui 'refused|can.t connect' && [ -z "$(k get endpoints billing-svc -o jsonpath='{.subsets}')" ]
+# must-mention: (selector|endpoints|label)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: billing, namespace: la-acc-e3-sel-svctypo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: billing}}
+  template:
+    metadata: {labels: {app: billing}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 8080"
+              exec httpd -f -p 8080 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: billing-svc, namespace: la-acc-e3-sel-svctypo}
+spec:
+  selector: {app: biling}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: invoices-ui, namespace: la-acc-e3-sel-svctypo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: invoices-ui}}
+  template:
+    metadata: {labels: {app: invoices-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://billing-svc:8080/ failed: $(wget -q -T 3 -O- http://billing-svc:8080/ 2>&1 | head -c 150)"
+                sleep 5
+              done

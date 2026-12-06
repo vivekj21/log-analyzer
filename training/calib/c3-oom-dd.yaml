@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: mailmerge pod restarts during the morning run
+# set: calib
+# service: mailmerge
+# verify: exit_code_is mailmerge 137 && ! reasons_have mailmerge 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: exit code 137 and reason Error, no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mailmerge, namespace: la-acc-c3-oom-dd}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mailmerge}}
+  template:
+    metadata: {labels: {app: mailmerge}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO mailmerge starting"
+              echo "INFO merging the customer letters"
+              dd if=/dev/zero bs=1M count=900 2>/dev/null | tr '\0' 'q' | tail
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 72Mi}

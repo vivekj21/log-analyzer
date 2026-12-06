@@ -4,7 +4,7 @@ EVAL_OUT ?= /tmp/log-analyzer-eval-offline.json
 IMAGE ?= log-analyzer
 VERSION ?= 0.3.0
 
-.PHONY: check-no-secrets gen-training-cases check-training-cases training-evidence exam2-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
+.PHONY: check-no-secrets gen-training-cases check-training-cases training-evidence exam2-evidence exam3-evidence calib-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
 # Everything GitHub runs. Needs no API key and makes no paid calls.
 ci: check-no-secrets eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-laya-dataset check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
@@ -111,6 +111,12 @@ training-evidence:
 
 exam2-evidence:
 > CASES_DIR=training/exam2 EVIDENCE_NAME=exam2-evidence ./scripts/training-evidence.sh
+
+exam3-evidence:
+> CASES_DIR=training/exam3 EVIDENCE_NAME=exam3-evidence ./scripts/training-evidence.sh
+
+calib-evidence:
+> CASES_DIR=training/calib EVIDENCE_NAME=calib-evidence ./scripts/training-evidence.sh
 
 laya-dataset:
 > python3 scripts/build_laya_dataset.py

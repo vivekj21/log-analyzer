@@ -11,6 +11,8 @@ It writes, in --out:
   valid.csv   text,label   rows held back to calibrate and to check the training (the highest-numbered variants of every style)
   exam.csv    text,label   the 33 accuracy cases (the first exam: already read once, so no longer a clean held-out test)
   exam2.csv   text,label   the 17 fresh hand-made cases of training/exam2 (the clean exam). NEVER train on exam.csv or exam2.csv
+  exam3.csv   text,label   the fresh hand-made cases of training/exam3 (written before the retraining; written only when its evidence exists)
+  calib.csv   text,label   the harder calibration slice, training/calib (not easy on purpose; fits the confidence; never trained on)
   meta.csv    one line per row: file, case, style, variant, kind, characters, set (dev or heldout for the exam rows)
   preview.md  the digest of one case of every style, for a human to read
 
@@ -349,9 +351,19 @@ def newest_accuracy_evidence(expected):
     return None
 
 
-def exam2_names():
-    d = Path(__file__).resolve().parent.parent / "training" / "exam2"
+def folder_names(folder):
+    d = Path(__file__).resolve().parent.parent / "training" / folder
     return {p.stem for p in d.glob("*.yaml")}
+
+
+def exam2_names():
+    return folder_names("exam2")
+
+
+# Held-out splits that are written only when their evidence exists: (split, case folder, default evidence folder, make target)
+OPTIONAL = (("exam2", "exam2", "exam2-evidence", "exam2-evidence"),
+            ("exam3", "exam3", "exam3-evidence", "exam3-evidence"),
+            ("calib", "calib", "calib-evidence", "calib-evidence"))
 
 
 def strip_logs(outputs):
@@ -369,6 +381,8 @@ def main(argv=None):
     ap.add_argument("--train-evidence", default=str(Path.home() / "laya-training" / "evidence"))
     ap.add_argument("--exam-evidence", default=None, help="default: the newest accuracy run that kept tool output")
     ap.add_argument("--exam2-evidence", default=str(Path.home() / "laya-training" / "exam2-evidence"), help="evidence of training/exam2 (make exam2-evidence)")
+    ap.add_argument("--exam3-evidence", default=str(Path.home() / "laya-training" / "exam3-evidence"), help="evidence of training/exam3 (make exam3-evidence)")
+    ap.add_argument("--calib-evidence", default=str(Path.home() / "laya-training" / "calib-evidence"), help="evidence of training/calib, the harder calibration slice (make calib-evidence)")
     ap.add_argument("--out", default=str(Path.home() / "laya-training" / "dataset"))
     ap.add_argument("--valid-variants", type=int, default=None, help="the highest-numbered N variants of every style go to valid.csv (default: a quarter of the variants, at least 1)")
     ap.add_argument("--no-symptom", action="store_true", help="leave the reported symptom out of the text (to see whether the model leans on its wording)")
@@ -393,10 +407,21 @@ def main(argv=None):
     if exam2_cases and expected2 and {c["name"] for c in exam2_cases} != expected2:
         sys.exit("the exam 2 evidence in %s does not hold exactly the cases of training/exam2 (missing: %s). Run: make exam2-evidence" % (
             a.exam2_evidence, ", ".join(sorted(expected2 - {c["name"] for c in exam2_cases})) or "none"))
-    names = [{c["name"] for c in grp} for grp in (train_cases, exam_cases, exam2_cases)]
-    overlap = (names[0] & names[1]) | (names[0] & names[2]) | (names[1] & names[2])
+    exam3_cases = read_cases(a.exam3_evidence) if Path(a.exam3_evidence).is_dir() else []
+    calib_cases = read_cases(a.calib_evidence) if Path(a.calib_evidence).is_dir() else []
+    for cases_, folder_, dir_, make_ in ((exam3_cases, "exam3", a.exam3_evidence, "exam3-evidence"), (calib_cases, "calib", a.calib_evidence, "calib-evidence")):
+        want = set() if a.no_exam_check else folder_names(folder_)
+        if cases_ and want and {c["name"] for c in cases_} != want:
+            sys.exit("the evidence in %s does not hold exactly the cases of training/%s (missing: %s). Run: make %s" % (
+                dir_, folder_, ", ".join(sorted(want - {c["name"] for c in cases_})) or "none", make_))
+    groups = [train_cases, exam_cases, exam2_cases, exam3_cases, calib_cases]
+    names = [{c["name"] for c in grp} for grp in groups]
+    overlap = set()
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            overlap |= names[i] & names[j]
     if overlap:
-        sys.exit("these cases are in more than one of training, exam and exam 2: %s" % ", ".join(sorted(overlap)))
+        sys.exit("these cases are in more than one of training, exam, exam 2, exam 3 and the calibration slice: %s" % ", ".join(sorted(overlap)))
 
     no_evidence = lambda c: c["truth"] in NEEDS_LOGS and not any(t == "get_pod_logs" and x.strip() and not x.startswith("[error") for t, x in c["outputs"])
     maxv = {}
@@ -428,9 +453,14 @@ def main(argv=None):
         add("exam", c, "real", c["truth"], c["outputs"], set_=c["set"])
     for c in exam2_cases:
         add("exam2", c, "real", c["truth"], c["outputs"], set_="heldout")
-    exam_hard = [c["name"] for c in exam_cases + exam2_cases if no_evidence(c)]     # the exams stay complete: they measure the product as it collects today
+    for c in exam3_cases:
+        add("exam3", c, "real", c["truth"], c["outputs"], set_="heldout")
+    for c in calib_cases:
+        add("calib", c, "real", c["truth"], c["outputs"], set_="heldout")
+    exam_hard = [c["name"] for c in exam_cases + exam2_cases + exam3_cases + calib_cases if no_evidence(c)]     # the exams stay complete: they measure the product as it collects today
 
-    SPLITS = ("train", "valid", "exam", "exam2")
+    SPLITS = ("train", "valid", "exam", "exam2", "exam3", "calib")
+    OPT = {s: (d, m) for s, _, d, m in OPTIONAL}
     rows = {k: [] for k in SPLITS}
     meta, problems = [], []
     for split, name, st, v, kind, label, outputs, symptom, set_ in items:
@@ -446,7 +476,7 @@ def main(argv=None):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     for split, rs in rows.items():
-        if split == "exam2" and not rs:
+        if split in OPT and not rs:
             continue
         with open(out / (split + ".csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
@@ -471,8 +501,8 @@ def main(argv=None):
     print("wrote %s" % out)
     for split in SPLITS:
         rs = rows[split]
-        if split == "exam2" and not rs:
-            print("  exam2 not written: no evidence in %s (run: make exam2-evidence)" % a.exam2_evidence)
+        if split in OPT and not rs:
+            print("  %s not written: no evidence yet (run: make %s)" % (split, OPT[split][1]))
             continue
         labels = collections.Counter(l for _, _, l in rs)
         sizes = sorted(len(t) for _, t, _ in rs)
@@ -486,7 +516,7 @@ def main(argv=None):
     cut = sum(1 for m in meta if m[5] >= TOTAL_CHARS)
     print("  rows cut at the %d-character limit: %d of %d" % (TOTAL_CHARS, cut, len(meta)))
     have = set(l for _, _, l in rows["train"] + rows["valid"])
-    missing = sorted(set(l for _, _, l in rows["exam"] + rows["exam2"]) - have)
+    missing = sorted(set(l for _, _, l in rows["exam"] + rows["exam2"] + rows["exam3"] + rows["calib"]) - have)
     if missing:
         print("  WARNING: exam labels with no training row: " + ", ".join(missing))
 

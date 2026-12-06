@@ -115,3 +115,12 @@ These are facts about the test cluster, not bugs:
   that gets a 404, a TCP readiness probe on the wrong port, a missing key in an existing Secret, a PVC with no storage class
   and no volume, a quota that demands limits, a POST that is forbidden, a pod anti-affinity rule, memory eaten by `tail`).
 - Exam 2 has 17 cases: one case is 6 points of accuracy, so small differences are not a result.
+
+## Exam 3 and the calibration slice (written before the retraining after step 64)
+
+| Folder | What | Evidence |
+|---|---|---|
+| `training/exam3/` | 15 fresh cases (`e3-`): 3 each of a Service-name typo (`DNS_FAIL`), a selector mismatch with varied spelling (`SERVICE_MISROUTE`), a wrong port (`SERVICE_MISROUTE`), a dependency scaled to zero (`DEPENDENCY_DOWN`), an OOM that shows `Reason: Error` + exit 137 (`OOM_KILLED`). The clean exam for the next training run. | `make exam3-evidence` |
+| `training/calib/` | 15 more cases (`c3-`) of the same five shapes with other apps, spellings and hog forms. Not easy on purpose: it fits the confidence, so "90% sure" can start to mean 90%. Never trained on. | `make calib-evidence` |
+
+Both are hand-written and checked by `make check-training-cases` (names unique across every folder; `ACC_PARTIAL=1` lets a focused folder skip the every-category rule). `make laya-dataset` writes `exam3.csv` and `calib.csv` when their evidence exists. Never edit a case after a result was read from it.

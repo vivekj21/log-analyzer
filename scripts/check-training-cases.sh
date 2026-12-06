@@ -40,4 +40,16 @@ for f in training/exam2/*.yaml; do
   [ -f "training/cases/$c.yaml" ] && fail "$c is also a training case: exam 2 must never be trained on"
 done
 ACC_CASES_DIR=training/exam2 ACC_CASES_SET=exam2 ./scripts/check-cases.sh || FAILED=1
+# Exam 3 (training/exam3) and the calibration slice (training/calib): fresh cases, never trained on, never changed after a result is seen.
+for pair in exam3:exam3 calib:calib; do
+  dir=${pair%%:*}; set_=${pair##*:}
+  for f in training/$dir/*.yaml; do
+    c=$(basename "$f" .yaml)
+    for other in accuracy/cases training/cases training/exam2 training/exam3 training/calib; do
+      [ "$other" = "training/$dir" ] && continue
+      [ -f "$other/$c.yaml" ] && fail "$c is also in $other: the exams and the calibration slice must not share a case"
+    done
+  done
+  ACC_PARTIAL=1 ACC_CASES_DIR=training/$dir ACC_CASES_SET=$set_ ./scripts/check-cases.sh || FAILED=1
+done
 [ "$FAILED" = 0 ] && echo "check-training-cases: OK (generator output matches, no case shares a name with the exam)" || exit 1

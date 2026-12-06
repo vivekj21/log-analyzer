@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: aggregator goes away and comes back during the nightly run
+# set: exam3
+# service: aggregator
+# verify: exit_code_is aggregator 137 && ! reasons_have aggregator 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: exit code 137 and reason Error, no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aggregator, namespace: la-acc-e3-oom-sort}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: aggregator}}
+  template:
+    metadata: {labels: {app: aggregator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO aggregator starting"
+              echo "INFO merging the day's records"
+              sort /dev/zero
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 80Mi}

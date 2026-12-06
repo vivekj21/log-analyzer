@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: reviews fail to load on product pages
+# set: calib
+# service: product-ui
+# verify: logs_have product-ui 'refused|can.t connect' && logs_have reviews 'listening on 7070'
+# must-mention: (7007|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: reviews, namespace: la-acc-c3-port-a}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: reviews}}
+  template:
+    metadata: {labels: {app: reviews}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 7070"
+              exec httpd -f -p 7070 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: reviews, namespace: la-acc-c3-port-a}
+spec:
+  selector: {app: reviews}
+  ports: [{port: 7070, targetPort: 7007}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: product-ui, namespace: la-acc-c3-port-a}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: product-ui}}
+  template:
+    metadata: {labels: {app: product-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://reviews:7070/list failed: $(wget -q -T 3 -O- http://reviews:7070/list 2>&1 | head -c 150)"
+                sleep 5
+              done

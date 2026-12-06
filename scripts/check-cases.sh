@@ -68,9 +68,11 @@ done
   exit 0 ) || fail "exit_code_is in scripts/case-lib.sh does not match exit codes correctly"
 
 # 3. coverage
-for c in $CODE; do grep -q " $c:" <<< " $ALLEXPECT" || fail "category $c has no case"; done
+# ACC_PARTIAL=1: a focused folder (training/exam3, training/calib) covers only the shapes it was written for
+[ "${ACC_PARTIAL:-0}" = 1 ] || for c in $CODE; do grep -q " $c:" <<< " $ALLEXPECT" || fail "category $c has no case"; done
 [ "$TRAINING" = 1 ] || [ "$held" -ge 1 ] || fail "no held-out case"
 if [ "$FAILED" = 0 ]; then
-  if [ "$TRAINING" = 1 ]; then echo "check-cases: OK ($n ${ACC_CASES_SET:-train} cases; $(echo "$CODE" | wc -l) categories, each with at least one case)"
+  if [ "${ACC_PARTIAL:-0}" = 1 ]; then echo "check-cases: OK ($n ${ACC_CASES_SET:-train} cases, a focused folder: not every category)"
+  elif [ "$TRAINING" = 1 ]; then echo "check-cases: OK ($n ${ACC_CASES_SET:-train} cases; $(echo "$CODE" | wc -l) categories, each with at least one case)"
   else echo "check-cases: OK ($n cases: $dev dev, $held held-out; $(echo "$CODE" | wc -l) categories, each with at least one case)"; fi
 else exit 1; fi

@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: the exporter pod keeps being restarted
+# set: exam3
+# service: exporter
+# verify: exit_code_is exporter 137 && ! reasons_have exporter 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: exit code 137 and reason Error, no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: exporter, namespace: la-acc-e3-oom-awk}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: exporter}}
+  template:
+    metadata: {labels: {app: exporter}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO exporter starting"
+              echo "INFO building the report in memory"
+              awk 'BEGIN{while(1) a[n++]="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 40Mi}

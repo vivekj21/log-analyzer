@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: address lookups fail in the locator
+# set: exam3
+# service: locator
+# verify: logs_have locator 'refused|can.t connect' && logs_have geo 'listening on 5000'
+# must-mention: (5050|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: geo, namespace: la-acc-e3-port-c}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: geo}}
+  template:
+    metadata: {labels: {app: geo}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 5000"
+              exec httpd -f -p 5000 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: geo, namespace: la-acc-e3-port-c}
+spec:
+  selector: {app: geo}
+  ports: [{port: 80, targetPort: 5050}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: locator, namespace: la-acc-e3-port-c}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: locator}}
+  template:
+    metadata: {labels: {app: locator}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://geo:80/lookup failed: $(wget -q -T 3 -O- http://geo:80/lookup 2>&1 | head -c 150)"
+                sleep 5
+              done

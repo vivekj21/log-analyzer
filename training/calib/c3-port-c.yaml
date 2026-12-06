@@ -1,0 +1,50 @@
+# expect: SERVICE_MISROUTE
+# symptom: the fleet map fails to update
+# set: calib
+# service: fleet-ui
+# verify: logs_have fleet-ui 'refused|can.t connect' && logs_have tracker 'listening on 6001'
+# must-mention: (6000|targetPort|port)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tracker, namespace: la-acc-c3-port-c}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: tracker}}
+  template:
+    metadata: {labels: {app: tracker}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "listening on 6001"
+              exec httpd -f -p 6001 -h /tmp
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tracker, namespace: la-acc-c3-port-c}
+spec:
+  selector: {app: tracker}
+  ports: [{port: 80, targetPort: 6000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fleet-ui, namespace: la-acc-c3-port-c}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: fleet-ui}}
+  template:
+    metadata: {labels: {app: fleet-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: GET http://tracker:80/where failed: $(wget -q -T 3 -O- http://tracker:80/where 2>&1 | head -c 150)"
+                sleep 5
+              done

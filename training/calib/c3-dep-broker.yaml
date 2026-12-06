@@ -1,0 +1,47 @@
+# expect: DEPENDENCY_DOWN
+# symptom: queued jobs fail to start
+# set: calib
+# service: worker-ui
+# verify: logs_have worker-ui 'refused'
+# must-mention: queue-broker
+# must-mention: (no endpoints|0 replicas|zero replicas|scaled|no running pods|no pods|replicas)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: queue-broker, namespace: la-acc-c3-dep-broker}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: queue-broker}}
+  template:
+    metadata: {labels: {app: queue-broker}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sleep", "3600"]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: queue-broker, namespace: la-acc-c3-dep-broker}
+spec:
+  selector: {app: queue-broker}
+  ports: [{port: 5673, targetPort: 5673}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker-ui, namespace: la-acc-c3-dep-broker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-ui}}
+  template:
+    metadata: {labels: {app: worker-ui}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                echo "$(date +%T) ERROR: job enqueue to http://queue-broker:5673/enqueue failed: $(wget -q -T 3 -O- http://queue-broker:5673/enqueue 2>&1 | head -c 150)"
+                sleep 5
+              done

@@ -1,0 +1,28 @@
+# expect: OOM_KILLED
+# symptom: pdf-worker keeps going away and coming back
+# set: calib
+# service: pdf-worker
+# verify: exit_code_is pdf-worker 137 && ! reasons_have pdf-worker 'OOMKilled'
+# must-mention: (OOM|memory|137)
+# note: the memory hog is a child of the shell: exit code 137 and reason Error, no OOMKilled in the pod description
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pdf-worker, namespace: la-acc-c3-oom-sort}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: pdf-worker}}
+  template:
+    metadata: {labels: {app: pdf-worker}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "INFO pdf-worker starting"
+              echo "INFO preparing the print queue"
+              cat /dev/zero | tr '\0' 'z' | sort
+          resources:
+            requests: {memory: 20Mi}
+            limits: {memory: 100Mi}
