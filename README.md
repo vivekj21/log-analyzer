@@ -47,30 +47,28 @@ The top of a report, from the built-in rules (no AI model, no key):
 
 ## Try it in 2 minutes
 
-Want to see it on your own log? You need one file and a log.
+Want to see it on a log? One block of commands does it.
 
-**1. Get the program.** Open a terminal (on Windows, open WSL) and paste these lines one block at a time. They make an empty folder, download the newest release for your computer, and unpack it.
+**1. Get the program and a sample log, and read it.** Open a terminal (on Windows, open WSL) and paste this whole block. It makes an empty folder, downloads the newest release for your computer, unpacks it, downloads a small sample log and reads it.
 
 ```bash
 mkdir -p ~/log-analyzer-try && cd ~/log-analyzer-try
-OS_ARCH=linux_amd64      # Mac with an Apple chip: darwin_arm64. Mac with an Intel chip: darwin_amd64. Linux ARM: linux_arm64
-curl -s https://api.github.com/repos/vivekj21/log-analyzer/releases/latest | grep browser_download_url | grep "_${OS_ARCH}.tar.gz\"" | cut -d '"' -f 4 | xargs curl -L -O
-tar xzf log-analyzer_*.tar.gz
-./log-analyzer --version
-```
-
-The last line prints a version that starts with `log-analyzer v`. That is the whole install: one program, nothing else. If `ls` shows no `.tar.gz` file, the download failed; download the file by hand from the [Releases page](https://github.com/vivekj21/log-analyzer/releases) into this folder (which file: [docs/INSTALL.md](docs/INSTALL.md)). Stay in this folder for the next steps.
-
-**2. Give it a log file.** This downloads a small sample log and reads it:
-
-```bash
+case "$(uname -s)_$(uname -m)" in
+  Linux_x86_64) OS_ARCH=linux_amd64;;   Linux_aarch64) OS_ARCH=linux_arm64;;
+  Darwin_arm64) OS_ARCH=darwin_arm64;;  Darwin_x86_64) OS_ARCH=darwin_amd64;;
+esac
+TAG=$(curl -sIL -o /dev/null -w '%{url_effective}' https://github.com/vivekj21/log-analyzer/releases/latest | sed 's|.*/tag/||')
+curl -L -O "https://github.com/vivekj21/log-analyzer/releases/download/$TAG/log-analyzer_${TAG#v}_${OS_ARCH}.tar.gz"
+tar xzf log-analyzer_*.tar.gz && ./log-analyzer --version
 curl -L -o app.log https://raw.githubusercontent.com/vivekj21/log-analyzer/main/testdata/logs/01-jvm-heap-oom-crash.log
 ./log-analyzer --log-file app.log
 ```
 
-You get a report on the screen that starts with `## Autonomous Log Analysis` and says `Container Termination via OOM (Out Of Memory)`. Nothing is saved and nothing is sent anywhere: simple built-in rules do the work. Use your own log by changing `app.log` to its path.
+You get a report on the screen that starts with `## Autonomous Log Analysis` and says `Container Termination via OOM (Out Of Memory)`. Before it, one line starts with `log-analyzer ` and a version: that is the whole install, one program and nothing else. Nothing is saved and nothing is sent anywhere: simple built-in rules do the work. Use your own log by changing `app.log` to its path.
 
-**3. Add an AI model for a better answer.** Create a file named `key.txt` that holds only your API key, then run:
+If the download fails (`ls` shows no `.tar.gz` file, or your computer is not one of the four above), download the file by hand from the [Releases page](https://github.com/vivekj21/log-analyzer/releases) into this folder (which file: [docs/INSTALL.md](docs/INSTALL.md)) and run the last three lines. Stay in this folder for the next step.
+
+**2. Add an AI model for a better answer.** Create a file named `key.txt` that holds only your API key, then run:
 
 ```bash
 chmod 600 key.txt

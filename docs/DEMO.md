@@ -28,7 +28,8 @@ OS_ARCH=darwin_amd64     # Mac with an Intel chip
 **Step 0.3. Download the newest version.** This finds the file on the [Releases page](https://github.com/vivekj21/log-analyzer/releases) and downloads it. You can also download it by hand from that page; the file name is `log-analyzer_<version>_<your computer>.tar.gz`.
 
 ```bash
-curl -s https://api.github.com/repos/vivekj21/log-analyzer/releases/latest | grep browser_download_url | grep "_${OS_ARCH}.tar.gz\"" | cut -d '"' -f 4 | xargs curl -L -O
+TAG=$(curl -sIL -o /dev/null -w '%{url_effective}' https://github.com/vivekj21/log-analyzer/releases/latest | sed 's|.*/tag/||')
+curl -L -O "https://github.com/vivekj21/log-analyzer/releases/download/$TAG/log-analyzer_${TAG#v}_${OS_ARCH}.tar.gz"
 ls
 ```
 
