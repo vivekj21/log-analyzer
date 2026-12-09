@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w -X main.version=$VERSION -X main.commit=$COMMIT" \
     -o /out/log-analyzer ./cmd/analyzer
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache git ca-certificates kubectl && adduser -D -u 10001 app
 COPY --from=build /out/log-analyzer /usr/local/bin/log-analyzer
 USER 10001
