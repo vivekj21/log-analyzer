@@ -550,3 +550,14 @@ func TestClusterModeChecksBeforeStarting(t *testing.T) {
 		t.Errorf("no kubectl: got exit %d\n%s", r.code, r.stderr)
 	}
 }
+
+func TestCriticalObservations(t *testing.T) {
+	e := newEnv(t)
+	if err := os.WriteFile(e.logFile, []byte("No OOMKilled events\nOOMKilled=0\nNo SIGTERM received\nENOSPC=0\nterminated with exit code 137\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := e.logRun(t, e.noGit)
+	if r.code != 0 || !strings.Contains(r.stdout, "Not determined") || strings.Contains(r.stdout, "CrashLoopBackOff") {
+		t.Fatalf("exit %d: %s %s", r.code, r.stdout, r.stderr)
+	}
+}

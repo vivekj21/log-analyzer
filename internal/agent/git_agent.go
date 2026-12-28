@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"k8s-log-analyzer/internal/observation"
 	"k8s-log-analyzer/internal/protocol"
 )
 
@@ -154,13 +155,10 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 
 	// Regex patterns for common critical issues
 	panicRegex := regexp.MustCompile(`(?i)(panic:|fatal error:|stack trace:|NullPointerException|SIGSEGV|traceback \(most recent call last\))`)
-	oomRegex := regexp.MustCompile(`(?i)(OutOfMemoryError|oom-killer|OOMKilled|exit code 137|memory limit exceeded|cgroup out of memory)`)
-	crashRegex := regexp.MustCompile(`(?i)(CrashLoopBackOff|container died|terminated with exit code [^0]|SIGKILL|SIGTERM)`)
 	timeoutRegex := regexp.MustCompile(`(?i)(timeout|timed out|context deadline exceeded|i/o timeout|connection reset|broken pipe)`)
 	http5xxRegex := regexp.MustCompile(`(?i)(HTTP/?[12]?(\.[0-9])?["\s]+50[0-4]|502 Bad Gateway|504 Gateway Timeout|500 Internal Server Error)`)
 	deadlockRegex := regexp.MustCompile(`(?i)(deadlock detected|lock wait timeout|database locked)`)
 	tlsRegex := regexp.MustCompile(`(?i)(x509: certificate has expired|tls: bad certificate|certificate verify failed|authentication handshake failed)`)
-	diskRegex := regexp.MustCompile(`(?i)(ENOSPC|no space left on device|Read-only file system|DiskPressure)`)
 	secRegex := regexp.MustCompile(`(?i)(authentication failure|check pass; user unknown|Failed password for|POSSIBLE BREAK-IN ATTEMPT|TokenSignatureInvalidException|Rate limit exceeded|credential stuffing|invalid credentials.*401)`)
 	clusterRegex := regexp.MustCompile(`(?i)(Connection broken for id|QuorumCnxManager|Send worker leaving thread|no quorum|split brain|leader election lost|Failed to connect to master)`)
 	cloudRegex := regexp.MustCompile(`(?i)(HTTP exception thrown: No instances found|Unknown base file|nova.virt.libvirt.imagecache)`)
@@ -177,21 +175,21 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 			}
 			signatures = appendSignature(signatures, "Runtime Panic / Fatal Exception")
 		}
-		if oomRegex.MatchString(line) {
+		if observation.Memory(line) != "" {
 			oomFound = true
 			if len(sampleLines) < 10 {
 				sampleLines = append(sampleLines, line)
 			}
 			signatures = appendSignature(signatures, "Out Of Memory (OOMKilled / Heap Exhaustion)")
 		}
-		if crashRegex.MatchString(line) {
+		if observation.CrashLoop(line) {
 			crashFound = true
 			if len(sampleLines) < 10 {
 				sampleLines = append(sampleLines, line)
 			}
 			signatures = appendSignature(signatures, "Container Crash / CrashLoopBackOff")
 		}
-		if diskRegex.MatchString(line) {
+		if observation.Disk(line) {
 			diskFound = true
 			if len(sampleLines) < 10 {
 				sampleLines = append(sampleLines, line)
@@ -283,9 +281,9 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 		}
 	case oomFound:
 		issue.Severity = "P0"
-		issue.Title = "Container Termination via OOM (Out Of Memory)"
-		issue.Summary = "Process was terminated by Linux kernel OOM-killer or container runtime with exit code 137."
-		issue.RootCause = "Application memory usage exceeded Kubernetes pod resource limits or JVM/Runtime max heap."
+		issue.Title = "Out Of Memory (OOM) Evidence"
+		issue.Summary = "The log reports memory exhaustion or a memory limit violation."
+		issue.RootCause = "The log indicates memory exhaustion. Check container limits, host memory and runtime heap usage to determine the cause."
 		issue.Recommendations = []string{
 			"Increase Kubernetes memory request/limit in pod deployment specification.",
 			"Check for memory leaks or unbounded in-memory caching in the target service.",

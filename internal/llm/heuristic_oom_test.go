@@ -85,3 +85,21 @@ func TestSuspectPod(t *testing.T) {
 		}
 	}
 }
+
+func TestCriticalObservations(t *testing.T) {
+	for _, line := range []string{"No OOMKilled events", "OOMKilled=0", "terminated with exit code 137", "No SIGTERM received", "No OOMKilled events\nExit Code: 137"} {
+		h := NewHeuristicModel()
+		initial, err := h.Analyze(t.Context(), "test", line)
+		if err != nil || !strings.Contains(initial.TextResponse, CategoryCannotDetermine) {
+			t.Errorf("prompt %q: %v %v", line, initial, err)
+		}
+		follow, err := h.SendToolResults(t.Context(), "test", []protocol.ToolCallResult{{ToolName: "describe_pod", Result: line}})
+		if err != nil || !strings.Contains(follow.TextResponse, CategoryCannotDetermine) {
+			t.Errorf("follow-up %q: %v %v", line, follow, err)
+		}
+	}
+	cat, _, quote, ok := matchRules("No OOMKilled events\nReason: OOMKilled", podTableState{})
+	if !ok || cat != CategoryOOMKilled || quote != "Reason: OOMKilled" {
+		t.Errorf("got %s citing %q", cat, quote)
+	}
+}

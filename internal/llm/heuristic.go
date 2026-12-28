@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"k8s-log-analyzer/internal/observation"
 	"k8s-log-analyzer/internal/protocol"
 )
 
@@ -136,7 +137,6 @@ type rule struct {
 }
 
 var rules = []rule{
-	{CategoryOOMKilled, "Container exceeded memory limit and was killed (OOMKilled).", []string{"oomkilled", "outofmemory", "exit code 137", "memory limit exceeded"}, nil},
 	{CategoryImagePullFail, "Failed to pull container image from registry.", []string{"imagepullbackoff", "errimagepull", "manifest unknown", "failed to pull image"}, nil},
 	{CategoryDBLock, "Database lock contention or deadlock detected.", []string{"deadlock", "lock wait timeout", "database lock", "lock contention"}, nil},
 	{CategoryReadinessProbeFail, "Readiness probe failed; container not marked ready.", []string{"readiness probe failed", "probe failed", "unhealthy"}, nil},
@@ -155,6 +155,11 @@ func evaluateRules(text string) (string, string, bool) {
 // So when a pod table is known, the image-pull rule fires only if a pod is waiting on an image
 // right now. With no table (a plain log file) the words alone decide, as before.
 func matchRules(text string, tbl podTableState) (category, explanation, evidence string, ok bool) {
+	for line := range strings.SplitSeq(text, "\n") {
+		if ev := observation.Memory(line); ev != "" {
+			return CategoryOOMKilled, "Memory exhaustion or a memory limit violation was reported.", strings.Join(strings.Fields(ev), " "), true
+		}
+	}
 	lower := strings.ToLower(text)
 	for _, r := range rules {
 		if r.category == CategoryImagePullFail && tbl.seen && !tbl.pullWait {

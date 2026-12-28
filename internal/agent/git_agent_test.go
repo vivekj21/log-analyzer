@@ -255,3 +255,25 @@ func TestVeryLongLineDoesNotHideLaterLines(t *testing.T) {
 		t.Fatalf("the panic after the long line must be found, got %q", got.Title)
 	}
 }
+
+func TestCriticalObservations(t *testing.T) {
+	for _, line := range []string{
+		"No OOMKilled events", "OOMKilled=0", "No SIGTERM received", "SIGTERM received", "SIGKILL",
+		"container died with exit code 137", "terminated with exit code 137", "No CrashLoopBackOff",
+		"ENOSPC=0", "DiskPressure: False", "ENOSPC errors: 0", "no space left on device errors=0",
+	} {
+		issue := AnalyzeRawLogs(line)
+		if issue.Severity == "P0" || issue.Severity == "P1" || !strings.Contains(issue.RootCause, "Not determined") {
+			t.Errorf("%q: %s %s", line, issue.Severity, issue.Title)
+		}
+	}
+	for line, want := range map[string]string{
+		"No OOMKilled events\nReason: OOMKilled": "OOM", "OOMKilled=0; OOMKilled=2": "OOM",
+		"kernel: Out of memory: Kill process 99": "OOM", "ENOSPC=0\nwrite: no space left on device": "Disk",
+		"No SIGTERM received\nCrashLoopBackOff": "CrashLoop",
+	} {
+		if got := AnalyzeRawLogs(line); !strings.Contains(got.Title, want) {
+			t.Errorf("%q: got %s, want %s", line, got.Title, want)
+		}
+	}
+}
