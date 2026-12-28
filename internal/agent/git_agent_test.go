@@ -277,3 +277,23 @@ func TestCriticalObservations(t *testing.T) {
 		}
 	}
 }
+
+func TestUnsupportedCriticalLogs(t *testing.T) {
+	for _, line := range []string{
+		"No signs of an OOMKilled event",
+		"No evidence of an OOMKilled event",
+		"OOMKilled events in last hour: 0",
+		"INFO no panic: all checks passed",
+		"ENOSPC errors in the last 5 minutes: 0",
+		"No signs of a CrashLoopBackOff",
+		"SIGSEGV",
+		"stack trace:",
+		"possible panic: check logs",
+		"DiskPressure Unknown",
+		"fatal error: false",
+	} {
+		if got := AnalyzeRawLogs(line); got.Severity == "P0" || got.Severity == "P1" {
+			t.Errorf("%q: %s %s", line, got.Severity, got.Title)
+		}
+	}
+}

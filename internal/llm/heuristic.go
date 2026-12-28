@@ -140,7 +140,7 @@ var rules = []rule{
 	{CategoryImagePullFail, "Failed to pull container image from registry.", []string{"imagepullbackoff", "errimagepull", "manifest unknown", "failed to pull image"}, nil},
 	{CategoryDBLock, "Database lock contention or deadlock detected.", []string{"deadlock", "lock wait timeout", "database lock", "lock contention"}, nil},
 	{CategoryReadinessProbeFail, "Readiness probe failed; container not marked ready.", []string{"readiness probe failed", "probe failed", "unhealthy"}, nil},
-	{CategoryCrashLoopBadConfig, "Application crashed due to bad configuration or unhandled panic.", []string{"panic:", "missing required configuration", "configuration validation failed", "syntax error", "invalid configuration", "required setting"}, nil},
+	{CategoryCrashLoopBadConfig, "Application crashed due to bad configuration or unhandled panic.", []string{"missing required configuration", "configuration validation failed", "syntax error", "invalid configuration", "required setting"}, nil},
 	{CategoryNoFault, "No fault detected; services operating normally.", []string{"no events found"}, []string{"running", "200 ok"}},
 }
 
@@ -155,7 +155,11 @@ func evaluateRules(text string) (string, string, bool) {
 // So when a pod table is known, the image-pull rule fires only if a pod is waiting on an image
 // right now. With no table (a plain log file) the words alone decide, as before.
 func matchRules(text string, tbl podTableState) (category, explanation, evidence string, ok bool) {
+	var panicEvidence string
 	for line := range strings.SplitSeq(text, "\n") {
+		if panicEvidence == "" {
+			panicEvidence = observation.Panic(line)
+		}
 		if ev := observation.Memory(line); ev != "" {
 			return CategoryOOMKilled, "Memory exhaustion or a memory limit violation was reported.", strings.Join(strings.Fields(ev), " "), true
 		}
@@ -164,6 +168,9 @@ func matchRules(text string, tbl podTableState) (category, explanation, evidence
 	for _, r := range rules {
 		if r.category == CategoryImagePullFail && tbl.seen && !tbl.pullWait {
 			continue
+		}
+		if r.category == CategoryCrashLoopBadConfig && panicEvidence != "" {
+			return r.category, "Application reported a runtime failure. Check the failing operation in the logs.", panicEvidence, true
 		}
 		kw := firstContained(lower, r.any)
 		if kw == "" || (len(r.also) > 0 && firstContained(lower, r.also) == "") {

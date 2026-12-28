@@ -39,3 +39,25 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **Enterprise features are planned, not built:** an audit trail, per-user access control, an approval workflow and shared report storage. See [ROADMAP.md](ROADMAP.md).
 
 - **The evidence check proves a quoted line exists, not that it supports the answer.** One rule closes the worst case (a "bad configuration" answer needs a quote from the application's own output). Other causes have no such rule yet. See `docs/ACCURACY.md`.
+
+## How the built-in rules read critical observations
+
+Log files and Kubernetes investigations share checks for memory failures and runtime errors.
+Log-file analysis also checks disk and restart failures. The Kubernetes heuristic still uses
+a restart loop to decide what to inspect. The loop alone cannot establish a configuration error.
+
+- A JVM heap error, a pod reason of `OOMKilled`, a panic with a message or a failed write
+  reporting `no space left on device` can support a finding. Exit 137, a signal or a stack
+  trace heading alone cannot identify the cause.
+- The rules distinguish negative statements and zero or false counters from uncertain
+  observations such as an unknown status or a time window with no reading. Neither supports
+  a critical diagnosis. A generic error summary may still appear.
+- In a pod table, the number after the status is the restart count. A zero there does
+  not cancel an explicit termination reason. A positive historical counter shows an
+  occurrence, but cannot prove the fault is still active.
+
+These are English patterns with up to 128 bytes of context on either side of a match
+and up to six preceding words for qualifiers. Separate observations with a new line,
+comma or semicolon. Distant qualifiers, lists, quoted examples, unusual counter formats
+and multiline conditions may be misread. The rules do not join separate JSON condition
+fields or correlate events across workloads. Check the cited text and current pod state.
