@@ -4,7 +4,7 @@ go 1.26.0
 
 toolchain go1.26.12
 
-require google.golang.org/genai v1.79.1
+require google.golang.org/genai v1.85.0
 
 require (
 	cloud.google.com/go v0.116.0 // indirect
