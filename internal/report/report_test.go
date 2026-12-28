@@ -79,6 +79,7 @@ func TestAbstentionsAreNeverDowngradedOrFlagged(t *testing.T) {
 }
 
 func TestMatchingIgnoresSpacesAndCaseAndAcceptsCutOffLines(t *testing.T) {
+	found := func(quote string, outputs []Output) bool { return len(sourcesFor(quote, outputs, "")) > 0 }
 	if !found("reason:   oomkilled", outs) || !found("Back-off restarting failed...", outs) {
 		t.Fatal("spacing, case and a trailing ... must still match")
 	}
@@ -245,7 +246,7 @@ var silentOutputs = []Output{
 func TestBadConfigClaimWithoutApplicationOutputBecomesCannotTell(t *testing.T) {
 	raw := supportRaw("CRASHLOOP_BAD_CONFIG", "- describe_pod: `Exit Code: 1`\n- get_events: `Back-off restarting failed container app`")
 	r := Build(raw, Input{ID: "x", Namespace: "default", Outputs: silentOutputs})
-	if r.Category != "CANNOT_DETERMINE" || r.Confidence != "LOW" || r.EvidenceCheck.Result != "unsupported" {
+	if r.Category != "CANNOT_DETERMINE" || r.Confidence != "LOW" || r.EvidenceCheck.Result != "verified" || r.DiagnosticSupport.Result != "unsupported" {
 		t.Fatalf("category=%s confidence=%s check=%s", r.Category, r.Confidence, r.EvidenceCheck.Result)
 	}
 	if r.ModelClaim == nil || r.ModelClaim.Category != "CRASHLOOP_BAD_CONFIG" || r.ModelClaim.Confidence != "HIGH" {
@@ -254,7 +255,7 @@ func TestBadConfigClaimWithoutApplicationOutputBecomesCannotTell(t *testing.T) {
 	if !strings.HasPrefix(r.Summary, "Cannot tell") || !strings.Contains(strings.Join(r.Notes, " "), "get_pod_logs") {
 		t.Fatalf("summary %q notes %v", r.Summary, r.Notes)
 	}
-	if !strings.Contains(r.Markdown(), "none from the application's own output") {
+	if !strings.Contains(r.Markdown(), "Diagnostic support:** unsupported") {
 		t.Fatalf("the check line must say why:\n%s", r.Markdown())
 	}
 }
@@ -320,7 +321,7 @@ func TestBadConfigClaimWithNoQuoteBecomesCannotDetermine(t *testing.T) {
 		}
 	}
 	// The other categories that need the application's output are held to the same rule.
-	for cat := range needsAppOutput {
+	for cat := range supportRules {
 		if r := Build(supportRaw(cat, "- something"), Input{ID: "x", Outputs: silentOutputs}); r.Category != "CANNOT_DETERMINE" {
 			t.Fatalf("%s with no quote must become CANNOT_DETERMINE, got %s", cat, r.Category)
 		}
@@ -384,5 +385,52 @@ func TestUntrustedTextIsFencedAndLabelled(t *testing.T) {
 	}
 	if strings.Contains(out, "ROOT_CAUSE_CATEGORY") {
 		t.Fatalf("the category token must be disarmed:\n%s", out)
+	}
+}
+
+func TestConfigRequiresRelevantEvidence(t *testing.T) {
+	for _, tc := range []struct{ quote, output string }{
+		{"Starting application", "Starting application"},
+		{"Starting application", "Starting application\nFATAL invalid configuration"},
+		{"invalid configuration", "No evidence of an invalid configuration"},
+		{"configuration error", "configuration error count: 0"},
+		{"panic: index out of range", "panic: index out of range"},
+		{"loaded configuration", "loaded configuration"},
+		{"Exit Code: 1", "Exit Code: 1"},
+	} {
+		raw := supportRaw("CRASHLOOP_BAD_CONFIG", "- get_pod_logs: `"+tc.quote+"`")
+		r := Build(raw, Input{Outputs: []Output{{Tool: "get_pod_logs", Text: tc.output}}})
+		if r.Category != "CANNOT_DETERMINE" || r.Confidence != "LOW" || r.ModelClaim == nil || r.EvidenceCheck.Result != "verified" || r.DiagnosticSupport.Result != "unsupported" || len(r.Recommendations) > 0 {
+			t.Errorf("%q: category=%s confidence=%s evidence=%s", tc.output, r.Category, r.Confidence, r.EvidenceCheck.Result)
+		}
+	}
+}
+
+func TestRepeatedInvocationsKeepProvenanceSeparateFromSupport(t *testing.T) {
+	const quote = "invalid configuration"
+	r := Build(supportRaw("CRASHLOOP_BAD_CONFIG", "- get_pod_logs: `"+quote+"`"), Input{Outputs: []Output{
+		{InvocationID: "first", Tool: "get_pod_logs", Text: "no invalid configuration"},
+		{InvocationID: "second", Tool: "get_pod_logs", Text: "FATAL invalid configuration"},
+		{InvocationID: "third", Tool: "describe_pod", Text: quote},
+	}})
+	sources := r.Evidence[0].Sources
+	if len(sources) != 2 || sources[0].InvocationID != "first" || sources[1].InvocationID != "second" || r.DiagnosticSupport.Source == nil || *r.DiagnosticSupport.Source != sources[1] || r.DiagnosticSupport.Result != "supported" || r.Confidence != "HIGH" {
+		t.Fatalf("%+v", r)
+	}
+	data, err := r.JSON()
+	if err != nil || !strings.Contains(string(data), `"invocation_id": "second"`) || !strings.Contains(string(data), `"diagnostic_support":`) {
+		t.Fatalf("%s %v", data, err)
+	}
+}
+
+func TestSupportStatusDoesNotOverstateChecks(t *testing.T) {
+	for _, tc := range []struct{ category, want string }{{"DB_LOCK", "not_assessed"}, {"OOM_KILLED", "not_assessed"}, {"CANNOT_DETERMINE", "not_needed"}, {"NO_FAULT", "not_needed"}, {"CRASHLOOP_BAD_CONFIG", "unsupported"}} {
+		r := Build(supportRaw(tc.category, "- get_pod_logs: `invented line`"), Input{})
+		if tc.category == "OOM_KILLED" {
+			r = Build(good, in())
+		}
+		if r.DiagnosticSupport.Result != tc.want {
+			t.Errorf("%s: %+v", tc.category, r)
+		}
 	}
 }

@@ -69,10 +69,27 @@ Only `namespace` is required. A missing `symptom` becomes a neutral "Something i
 | 504 | It took longer than `--timeout`. |
 
 The JSON report has these fields: `id`, `status`, `namespace`, `service`, `symptom`, `category`,
-`confidence`, `summary`, `evidence` (each with `tool`, `line`, `quoted`, `verified`), `evidence_check`,
+`confidence`, `summary`, `evidence` (each with `tool`, `line`, `quoted`, `verified` and optional `sources`),
+`evidence_check`, `diagnostic_support`,
 `ruled_out`, `recommendations`, `next_command`, `notes`, `model_claim` (only when the check overruled
 the model), `tool_calls`, `tools`, `duration_s`. Every quoted evidence line is checked against what the
 tools returned; see `internal/report`.
+
+### Reading the evidence
+
+`evidence_check.result` measures quotation accuracy. Each verified quote lists its matching
+`sources`, with the tool name, original fetch request ID (`invocation_id`) and one-based
+`output_index` matching the order of saved tool outputs. Identical text may match several
+calls. Failed requests and tool error messages cannot verify a workload observation.
+
+`diagnostic_support.result` describes the original claim separately. It is `supported` when a
+category rule finds a matching failure (see `diagnostic_support.source` for the invocation),
+`unsupported` when the claim is rejected, `not_assessed` for causes without a rule, or
+`not_needed` for non-fault answers. Treat unassessed causes as hypotheses.
+
+For example, a genuine startup message can produce `verified` and `unsupported` together.
+Clients that previously read `unsupported` from `evidence_check.result` should now check
+`diagnostic_support.result`. The final category for rejected claims is `CANNOT_DETERMINE`.
 
 ## One at a time
 

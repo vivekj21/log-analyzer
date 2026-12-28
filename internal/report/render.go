@@ -61,8 +61,6 @@ func (r Report) checkLine() string {
 		return fmt.Sprintf("%d of %d quoted lines found in the tool output", c.Verified, c.Quoted)
 	case "partial", "failed":
 		return fmt.Sprintf("only %d of %d quoted lines found in the tool output", c.Verified, c.Quoted)
-	case "unsupported":
-		return fmt.Sprintf("%d of %d quoted lines found, but none from the application's own output", c.Verified, c.Quoted)
 	case "unquoted":
 		return "not checked (the model quoted no lines)"
 	default:
@@ -83,6 +81,13 @@ func (r Report) Markdown() string {
 		conf = "not stated"
 	}
 	fmt.Fprintf(&b, "**Confidence:** %s · **Evidence check:** %s\n\n", conf, r.checkLine())
+	if support := r.DiagnosticSupport; support.Result != "" {
+		fmt.Fprintf(&b, "**Diagnostic support:** %s", support.Result)
+		if support.Source != nil && support.Source.InvocationID != "" {
+			fmt.Fprintf(&b, " (`%s`, invocation `%s`)", safeCode(support.Source.Tool), safeCode(support.Source.InvocationID))
+		}
+		b.WriteString("\n\n")
+	}
 	fmt.Fprintf(&b, "## Why\n%s\n", safe(r.Summary))
 
 	if len(r.Evidence) > 0 {
@@ -96,7 +101,13 @@ func (r Report) Markdown() string {
 			case !e.Quoted:
 				fmt.Fprintf(&b, "- %s%s (not quoted, not checked)\n", tool, safe(e.Line))
 			case e.Verified:
-				fmt.Fprintf(&b, "- %s`%s` ✔\n", tool, safeCode(e.Line))
+				fmt.Fprintf(&b, "- %s`%s` ✔", tool, safeCode(e.Line))
+				for _, source := range e.Sources {
+					if source.InvocationID != "" {
+						fmt.Fprintf(&b, " [`%s` `%s`]", safeCode(source.Tool), safeCode(source.InvocationID))
+					}
+				}
+				b.WriteByte('\n')
 			default:
 				fmt.Fprintf(&b, "- %s`%s` ✘ not found in the tool output\n", tool, safeCode(e.Line))
 			}

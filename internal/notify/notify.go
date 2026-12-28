@@ -28,6 +28,7 @@ type Message struct {
 	Category, Confidence, Summary  string
 	NextCommand, FirstStep         string
 	CheckResult                    string // verified, partial, failed, unquoted, not_needed
+	DiagnosticSupport              string
 	Quoted, Verified               int
 	Error                          string // set when the investigation failed or timed out
 	Links                          *Links // set when people can rate by link
@@ -151,8 +152,6 @@ func checkWords(m Message) string {
 		return fmt.Sprintf("all %d quoted lines found in the tool output", m.Quoted)
 	case "partial", "failed":
 		return fmt.Sprintf("only %d of %d quoted lines found in the tool output", m.Verified, m.Quoted)
-	case "unsupported":
-		return "the quoted lines do not come from the application's own output"
 	case "unquoted":
 		return "not checked (no lines were quoted)"
 	}
@@ -182,6 +181,9 @@ func SlackBody(m Message) []byte {
 	}
 	if w := checkWords(m); w != "" {
 		fmt.Fprintf(&b, "Evidence check: %s\n", w)
+	}
+	if m.DiagnosticSupport != "" {
+		fmt.Fprintf(&b, "Diagnostic support: %s\n", slackText(m.DiagnosticSupport, 30))
 	}
 	switch {
 	case m.NextCommand != "":
@@ -215,6 +217,9 @@ func JSONBody(m Message) []byte {
 	out["confidence"] = strings.ToLower(m.Confidence)
 	out["summary"] = m.Summary
 	out["evidence_check"] = m.CheckResult
+	if m.DiagnosticSupport != "" {
+		out["diagnostic_support"] = m.DiagnosticSupport
+	}
 	if m.NextCommand != "" {
 		out["next_command"] = m.NextCommand
 	}

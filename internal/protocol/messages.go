@@ -102,11 +102,12 @@ type FetchRequestPayload struct {
 
 // FetchResponsePayload returns the result of a sandboxed tool execution.
 type FetchResponsePayload struct {
-	ToolName string        `json:"tool_name"`
-	Output   string        `json:"output"`
-	Error    string        `json:"error,omitempty"`
-	ExitCode int           `json:"exit_code"`
-	Duration time.Duration `json:"duration"`
+	InvocationID string        `json:"invocation_id,omitempty"` // ID of the originating fetch request
+	ToolName     string        `json:"tool_name"`
+	Output       string        `json:"output"`
+	Error        string        `json:"error,omitempty"`
+	ExitCode     int           `json:"exit_code"`
+	Duration     time.Duration `json:"duration"`
 }
 
 // AnalyzeRequestPayload sends data to the Analyzer for reasoning.

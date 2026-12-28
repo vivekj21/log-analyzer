@@ -35,22 +35,10 @@ func Panic(line string) string   { return evidence(line, runtimeFailure) }
 // Match each occurrence independently. Bound context even for a single very
 // long line, and never let a qualifier cross another occurrence of the signal.
 func evidence(line string, pattern *regexp.Regexp) string {
-	const contextBytes = 128
 	matches := pattern.FindAllStringIndex(line, -1)
-	previous := 0
 	for i, m := range matches {
 		start, end := m[0], m[1]
-		left, right := max(previous, start-contextBytes), min(len(line), end+contextBytes)
-		previous = end
-		if i+1 < len(matches) {
-			right = min(right, matches[i+1][0])
-		}
-		if cuts := clause.FindAllStringIndex(line[left:start], -1); len(cuts) > 0 {
-			left += cuts[len(cuts)-1][1]
-		}
-		if cut := clause.FindStringIndex(line[end:right]); cut != nil {
-			right = end + cut[0]
-		}
+		left, right := contextBounds(line, matches, i)
 		if interpret(line[left:start], line[start:end], line[end:right]) != affirmative {
 			continue
 		}
@@ -60,6 +48,26 @@ func evidence(line string, pattern *regexp.Regexp) string {
 		return strings.TrimSpace(line[left:right])
 	}
 	return ""
+}
+
+// contextBounds keeps qualifiers local to a clause and a single occurrence.
+func contextBounds(line string, matches [][]int, i int) (int, int) {
+	const contextBytes = 128
+	start, end := matches[i][0], matches[i][1]
+	left, right := max(0, start-contextBytes), min(len(line), end+contextBytes)
+	if i > 0 {
+		left = max(left, matches[i-1][1])
+	}
+	if i+1 < len(matches) {
+		right = min(right, matches[i+1][0])
+	}
+	if cuts := clause.FindAllStringIndex(line[left:start], -1); len(cuts) > 0 {
+		left += cuts[len(cuts)-1][1]
+	}
+	if cut := clause.FindStringIndex(line[end:right]); cut != nil {
+		right = end + cut[0]
+	}
+	return left, right
 }
 
 // Split punctuation used by text logs, key=value counters and quoted JSON fields.

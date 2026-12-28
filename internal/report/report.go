@@ -3,7 +3,7 @@
 // The report has two views of the same data: Markdown for people and JSON for programs.
 // Both come from one Report value, so they cannot disagree.
 //
-// It also runs one cheap, deterministic check: every line the model quotes as evidence
+// Quotation verification and category-specific support are separate checks. Every line the model quotes as evidence
 // (written between backticks) must really appear in the tool output that was collected.
 // A quoted line that is not there is marked, and a fault answer whose quoted lines are all
 // missing is not trusted: it becomes CANNOT_DETERMINE.
@@ -20,8 +20,9 @@ import (
 
 // Output is what one tool returned (already masked, the same text the model saw).
 type Output struct {
-	Tool string
-	Text string
+	InvocationID string
+	Tool         string
+	Text         string
 }
 
 // Input is everything Build needs besides the model's answer.
@@ -31,12 +32,24 @@ type Input struct {
 	Outputs                         []Output
 }
 
+// Source identifies a particular request, even when a tool ran several times.
+type Source struct {
+	OutputIndex  int    `json:"output_index"` // one-based, as in --save-tool-output
+	Tool         string `json:"tool"`
+	InvocationID string `json:"invocation_id"`
+}
+
+func (o Output) source(index int) Source {
+	return Source{Tool: o.Tool, InvocationID: o.InvocationID, OutputIndex: index + 1}
+}
+
 // Evidence is one evidence item from the model's answer.
 type Evidence struct {
-	Tool     string `json:"tool,omitempty"`
-	Line     string `json:"line"`
-	Quoted   bool   `json:"quoted"`   // the model put the line between backticks
-	Verified bool   `json:"verified"` // a quoted line was found in the tool output
+	Sources  []Source `json:"sources,omitempty"`
+	Tool     string   `json:"tool,omitempty"`
+	Line     string   `json:"line"`
+	Quoted   bool     `json:"quoted"`   // the model put the line between backticks
+	Verified bool     `json:"verified"` // a quoted line was found in the tool output
 }
 
 // RuledOut is a cause the model says the data does not support.
@@ -54,30 +67,31 @@ type Claim struct {
 
 // Check summarises the evidence check.
 type Check struct {
-	Result   string `json:"result"` // verified, partial, failed, unsupported, unquoted, not_needed
+	Result   string `json:"result"` // verified, partial, failed, unquoted, not_needed
 	Quoted   int    `json:"quoted"`
 	Verified int    `json:"verified"`
 }
 
 // Report is the structured incident report.
 type Report struct {
-	ID              string     `json:"id"`
-	Namespace       string     `json:"namespace"`
-	Service         string     `json:"service,omitempty"`
-	Symptom         string     `json:"symptom"`
-	Category        string     `json:"category"`
-	Confidence      string     `json:"confidence,omitempty"`
-	Summary         string     `json:"summary"`
-	Evidence        []Evidence `json:"evidence"`
-	EvidenceCheck   Check      `json:"evidence_check"`
-	RuledOut        []RuledOut `json:"ruled_out,omitempty"`
-	Recommendations []string   `json:"recommendations,omitempty"`
-	NextCommand     string     `json:"next_command,omitempty"`
-	Notes           []string   `json:"notes,omitempty"`
-	ModelClaim      *Claim     `json:"model_claim,omitempty"` // set only when the check changed the answer
-	ToolCalls       int        `json:"tool_calls"`
-	Tools           []string   `json:"tools,omitempty"`
-	DurationSeconds int        `json:"duration_s"`
+	ID                string     `json:"id"`
+	Namespace         string     `json:"namespace"`
+	Service           string     `json:"service,omitempty"`
+	Symptom           string     `json:"symptom"`
+	Category          string     `json:"category"`
+	Confidence        string     `json:"confidence,omitempty"`
+	Summary           string     `json:"summary"`
+	Evidence          []Evidence `json:"evidence"`
+	EvidenceCheck     Check      `json:"evidence_check"`
+	DiagnosticSupport Support    `json:"diagnostic_support"`
+	RuledOut          []RuledOut `json:"ruled_out,omitempty"`
+	Recommendations   []string   `json:"recommendations,omitempty"`
+	NextCommand       string     `json:"next_command,omitempty"`
+	Notes             []string   `json:"notes,omitempty"`
+	ModelClaim        *Claim     `json:"model_claim,omitempty"` // set only when the check changed the answer
+	ToolCalls         int        `json:"tool_calls"`
+	Tools             []string   `json:"tools,omitempty"`
+	DurationSeconds   int        `json:"duration_s"`
 }
 
 // minQuote is the shortest quoted line that counts. A one- or two-letter quote would match anything.
@@ -252,25 +266,25 @@ func items(body []string) []string {
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
-// found says whether the quoted text appears in any tool output. Spaces and letter case do not
-// matter, and a trailing "..." is ignored. This is a plain "the words are there" check: the quote
-// may be part of a longer line, and it does not show that the diagnosis follows from the quote.
-func found(quote string, outputs []Output) bool { return foundIn(quote, outputs, "") }
+func normalizedQuote(quote string) string {
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(norm(quote), "..."), "…"))
+}
 
-// foundIn is found, limited to the output of one tool (or any tool when tool is "").
-func foundIn(quote string, outputs []Output, tool string) bool {
-	q := strings.TrimSpace(quote)
-	q = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(q, "..."), "…"))
-	q = norm(q)
+// A tool-like prefix restricts provenance. Labels such as "logs" are free text.
+// Preserve all matching invocations rather than arbitrarily choosing the first.
+func sourcesFor(quote string, outputs []Output, tool string) []Source {
+	q := normalizedQuote(quote)
 	if len([]rune(q)) < minQuote {
-		return false
+		return nil
 	}
-	for _, o := range outputs {
-		if (tool == "" || o.Tool == tool) && strings.Contains(norm(o.Text), q) {
-			return true
+	restricted := strings.Contains(tool, "_") || isToolName(tool, outputs)
+	var sources []Source
+	for i, o := range outputs {
+		if (!restricted || o.Tool == tool) && strings.Contains(norm(o.Text), q) {
+			sources = append(sources, o.source(i))
 		}
 	}
-	return false
+	return sources
 }
 
 func lower(c string) string {
@@ -334,7 +348,7 @@ func Build(raw string, in Input) Report {
 		r.Notes = append(r.Notes, note)
 	}
 	r.applyCheck()
-	r.applySupport(in.Outputs)
+	r.applySupport(in.Outputs, p.Confidence)
 	return r
 }
 
@@ -369,64 +383,10 @@ func evidenceFrom(text string, outputs []Output) []Evidence {
 	}
 	var out []Evidence
 	for _, s := range spans {
-		out = append(out, Evidence{Tool: tool, Line: s[1], Quoted: true, Verified: foundUnderTool(s[1], outputs, tool)})
+		sources := sourcesFor(s[1], outputs, tool)
+		out = append(out, Evidence{Tool: tool, Line: s[1], Quoted: true, Verified: len(sources) > 0, Sources: sources})
 	}
 	return out
-}
-
-// foundUnderTool checks a quote against the tool the model named. A quote credited to get_events
-// is only found if get_events printed it; the same words in describe_pod do not count. A label that
-// looks like a tool name (it has an underscore) but names a tool that produced no output is not
-// found either. Any other label, or none, is not a tool claim, so the quote may be anywhere.
-func foundUnderTool(quote string, outputs []Output, tool string) bool {
-	if tool != "" {
-		if isToolName(tool, outputs) {
-			return foundIn(quote, outputs, tool)
-		}
-		if strings.Contains(tool, "_") {
-			return false
-		}
-	}
-	return found(quote, outputs)
-}
-
-// needsAppOutput lists causes that can only be seen in what the application itself printed, with the
-// tool that reads it. A report that names such a cause must quote at least one verified line from that
-// output. Cluster facts alone (an exit code, "CrashLoopBackOff", a restart count) say that a pod
-// crashes, not why. The list is short on purpose: a cause is added only when real runs show it is
-// needed, and each addition is measured with the accuracy scorecard.
-var needsAppOutput = map[string]string{
-	llm.CategoryCrashLoopBadConfig: "get_pod_logs",
-}
-
-// applySupport turns a diagnosis into "cannot tell" unless it quotes at least one verified line from the
-// output that would show the cause. The model's own guess is kept in the report, never hidden. Three
-// cases end here: the quoted lines that were found come from somewhere else; no line was quoted at all
-// (nothing can be shown, so nothing is claimed); or the quoted lines do not exist, which applyCheck has
-// already turned into "cannot tell" before this runs.
-func (r *Report) applySupport(outputs []Output) {
-	tool, ok := needsAppOutput[r.Category]
-	if !ok {
-		return
-	}
-	for _, e := range r.Evidence {
-		if e.Quoted && e.Verified && foundIn(e.Line, outputs, tool) {
-			return
-		}
-	}
-	r.ModelClaim = &Claim{Category: r.Category, Confidence: r.Confidence, Summary: r.Summary}
-	if r.EvidenceCheck.Quoted == 0 {
-		r.Notes = append(r.Notes, "The model said "+r.Category+", but it quoted no evidence at all. This kind of cause shows up in the application's own output ("+tool+"), "+
-			"so without a quoted line from there the answer is a guess, not a finding.")
-		r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and the model quoted nothing from there."
-	} else {
-		r.Notes = append(r.Notes, "The model said "+r.Category+", but none of the evidence it quoted comes from the application's own output ("+tool+"). "+
-			"That output is where this kind of cause shows up, so the answer is a guess, not a finding. If the application prints nothing before it stops, the cluster cannot show why.")
-		r.EvidenceCheck.Result = "unsupported"
-		r.Summary = "Cannot tell why it fails. The cause would show in what the application printed, and nothing the model quoted comes from there."
-	}
-	r.Category = llm.CategoryCannotDetermine
-	r.Confidence = "LOW"
 }
 
 func (r *Report) applyCheck() {
@@ -436,7 +396,7 @@ func (r *Report) applyCheck() {
 		c.Result = "not_needed"
 	case c.Quoted == 0:
 		c.Result = "unquoted"
-		if _, needs := needsAppOutput[r.Category]; needs {
+		if _, needs := supportRules[r.Category]; needs {
 			return // applySupport turns this into "cannot tell": there is nothing to lower
 		}
 		r.Confidence = lower(r.Confidence)

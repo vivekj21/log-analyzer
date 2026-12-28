@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"k8s-log-analyzer/internal/protocol"
+	"k8s-log-analyzer/internal/toolbox"
 )
 
 func invWith(output string) *protocol.Investigation {
@@ -33,5 +34,27 @@ func TestBuildReportRejectsAnswerWhoseEvidenceWasInvented(t *testing.T) {
 	rep := buildReport(inv, protocol.AnalyzeResponsePayload{RawAnalysis: raw})
 	if rep.Category != "CANNOT_DETERMINE" || !strings.HasSuffix(strings.TrimSpace(rep.Markdown()), "ROOT_CAUSE_CATEGORY: CANNOT_DETERMINE") {
 		t.Fatalf("%+v", rep)
+	}
+}
+
+func TestReportUsesFetchRequestIDAndOnlySuccessfulStdout(t *testing.T) {
+	const line = "FATAL invalid configuration"
+	bus := protocol.NewAgentBus(2)
+	fetch := NewFetcherAgent(bus, toolbox.NewCannedExecutor(map[string]string{"get_pod_logs": line}), nil)
+	inv := invWith("unrelated")
+	raw := protocol.AnalyzeResponsePayload{RawAnalysis: "Root Cause: bad config.\nConfidence: HIGH\nEvidence:\n- get_pod_logs: `" + line + "`\nROOT_CAUSE_CATEGORY: CRASHLOOP_BAD_CONFIG\n"}
+	inv.AddEvidence(protocol.FetchResponsePayload{InvocationID: "failed", ToolName: "get_pod_logs", Output: line, ExitCode: 1})
+	inv.AddEvidence(protocol.FetchResponsePayload{InvocationID: "stderr", ToolName: "get_pod_logs", Error: line})
+	if r := buildReport(inv, raw); r.Category != "CANNOT_DETERMINE" || r.EvidenceCheck.Verified != 0 {
+		t.Fatalf("collection error counted: %+v", r)
+	}
+	req := protocol.NewMessage(protocol.MsgFetchRequest, inv.ID, "producer", "fetcher", protocol.FetchRequestPayload{ToolName: "get_pod_logs"})
+	fetch.handleMessage(t.Context(), req)
+	res := <-bus.ProducerCh
+	inv.AddEvidence(res.Payload.(protocol.FetchResponsePayload))
+	r := buildReport(inv, raw)
+	src := r.DiagnosticSupport.Source
+	if r.DiagnosticSupport.Result != "supported" || src == nil || src.InvocationID != req.ID || src.OutputIndex != 4 || len(r.Evidence[0].Sources) != 1 || r.Evidence[0].Sources[0] != *src || !strings.Contains(r.Markdown(), req.ID) {
+		t.Fatalf("wrong provenance: %+v", r)
 	}
 }

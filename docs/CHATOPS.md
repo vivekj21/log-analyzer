@@ -72,7 +72,7 @@ Only Slack has a ready-made message format today. Microsoft Teams, Mattermost, D
 
 ```json
 {"event":"investigation.finished","id":"3f9a0c1d22b7e5a4","status":"done","namespace":"shop","service":"cart",
- "category":"CRASHLOOP_BAD_CONFIG","confidence":"high","summary":"...","evidence_check":"verified",
+ "category":"CRASHLOOP_BAD_CONFIG","confidence":"high","summary":"...","evidence_check":"verified","diagnostic_support":"supported",
  "next_command":"kubectl describe pod ...","rate_urls":{"right":"...","partly":"...","wrong":"..."}}
 ```
 

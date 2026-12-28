@@ -304,6 +304,7 @@ func (s *Server) announce(j *job, res *agent.Result, status, errMsg, key string)
 			m.FirstStep = rep.Recommendations[0]
 		}
 		m.CheckResult, m.Quoted, m.Verified = rep.EvidenceCheck.Result, rep.EvidenceCheck.Quoted, rep.EvidenceCheck.Verified
+		m.DiagnosticSupport = rep.DiagnosticSupport.Result
 		m.Links = s.rateLinks(j.id, key)
 		m.RateCommand = s.cfg.Ratings != nil && m.Links == nil
 	} else {

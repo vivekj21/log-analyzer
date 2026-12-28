@@ -76,9 +76,10 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 				protocol.MsgFetchResponse,
 				msg.InvestigationID, "fetcher", "producer",
 				protocol.FetchResponsePayload{
-					ToolName: payload.ToolName,
-					Output:   denial,
-					ExitCode: -1,
+					InvocationID: msg.ID,
+					ToolName:     payload.ToolName,
+					Output:       denial,
+					ExitCode:     -1,
 				},
 			)
 			return
@@ -90,7 +91,7 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 		return // stopped while the tool ran; nobody is waiting for the output
 	}
 
-	response := protocol.FetchResponsePayload{ToolName: payload.ToolName}
+	response := protocol.FetchResponsePayload{InvocationID: msg.ID, ToolName: payload.ToolName}
 	if err != nil {
 		response.Error = err.Error()
 		response.ExitCode = -1
