@@ -102,6 +102,8 @@ type FetchRequestPayload struct {
 
 // FetchResponsePayload returns the result of a sandboxed tool execution.
 type FetchResponsePayload struct {
+	ContextOnly  bool          `json:"-"`                       // namespace discovery outside a selected service
+	Truncated    bool          `json:"-"`                       // before service filtering
 	InvocationID string        `json:"invocation_id,omitempty"` // ID of the originating fetch request
 	ToolName     string        `json:"tool_name"`
 	Output       string        `json:"output"`

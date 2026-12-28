@@ -20,13 +20,16 @@ import (
 
 // Output is what one tool returned (already masked, the same text the model saw).
 type Output struct {
-	InvocationID string
-	Tool         string
-	Text         string
+	Failed, Truncated, ContextOnly bool
+	InvocationID                   string
+	Tool                           string
+	Text                           string
 }
 
 // Input is everything Build needs besides the model's answer.
 type Input struct {
+	Since, ServiceSelector          string
+	StartedAt, CompletedAt          time.Time
 	ID, Namespace, Service, Symptom string
 	Duration                        time.Duration
 	Outputs                         []Output
@@ -280,7 +283,7 @@ func sourcesFor(quote string, outputs []Output, tool string) []Source {
 	restricted := strings.Contains(tool, "_") || isToolName(tool, outputs)
 	var sources []Source
 	for i, o := range outputs {
-		if (!restricted || o.Tool == tool) && strings.Contains(norm(o.Text), q) {
+		if !o.Failed && (!restricted || o.Tool == tool) && strings.Contains(norm(o.Text), q) {
 			sources = append(sources, o.source(i))
 		}
 	}
@@ -295,10 +298,6 @@ func lower(c string) string {
 		return "LOW"
 	}
 	return c
-}
-
-func isFault(cat string) bool {
-	return cat != llm.CategoryNoFault && cat != llm.CategoryCannotDetermine
 }
 
 // Build parses the model's answer, checks its quoted evidence against the tool output and
@@ -348,7 +347,11 @@ func Build(raw string, in Input) Report {
 		r.Notes = append(r.Notes, note)
 	}
 	r.applyCheck()
-	r.applySupport(in.Outputs, p.Confidence)
+	if p.Category == llm.CategoryNoFault {
+		r.checkHealth(in, p)
+	} else {
+		r.applySupport(in.Outputs, p.Confidence)
+	}
 	return r
 }
 
@@ -392,11 +395,11 @@ func evidenceFrom(text string, outputs []Output) []Evidence {
 func (r *Report) applyCheck() {
 	c := &r.EvidenceCheck
 	switch {
-	case !isFault(r.Category):
+	case r.Category == llm.CategoryCannotDetermine:
 		c.Result = "not_needed"
 	case c.Quoted == 0:
 		c.Result = "unquoted"
-		if _, needs := supportRules[r.Category]; needs {
+		if _, needs := supportRules[r.Category]; needs || r.Category == llm.CategoryNoFault {
 			return // applySupport turns this into "cannot tell": there is nothing to lower
 		}
 		r.Confidence = lower(r.Confidence)
