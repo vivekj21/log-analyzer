@@ -154,7 +154,6 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 	)
 
 	// Regex patterns for common critical issues
-	panicRegex := regexp.MustCompile(`(?i)(panic:|fatal error:|stack trace:|NullPointerException|SIGSEGV|traceback \(most recent call last\))`)
 	timeoutRegex := regexp.MustCompile(`(?i)(timeout|timed out|context deadline exceeded|i/o timeout|connection reset|broken pipe)`)
 	http5xxRegex := regexp.MustCompile(`(?i)(HTTP/?[12]?(\.[0-9])?["\s]+50[0-4]|502 Bad Gateway|504 Gateway Timeout|500 Internal Server Error)`)
 	deadlockRegex := regexp.MustCompile(`(?i)(deadlock detected|lock wait timeout|database locked)`)
@@ -168,7 +167,7 @@ func AnalyzeRawLogs(rawLogs string) LogIssue {
 	for _, line := range strings.Split(rawLogs, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 
-		if panicRegex.MatchString(line) {
+		if observation.Panic(line) != "" {
 			panicFound = true
 			if len(sampleLines) < 10 {
 				sampleLines = append(sampleLines, line)

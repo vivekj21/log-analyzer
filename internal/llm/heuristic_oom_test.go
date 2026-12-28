@@ -103,3 +103,38 @@ func TestCriticalObservations(t *testing.T) {
 		t.Errorf("got %s citing %q", cat, quote)
 	}
 }
+
+func TestUnsupportedCriticalHeuristic(t *testing.T) {
+	for _, line := range []string{
+		"No signs of an OOMKilled event",
+		"No evidence of an OOMKilled event",
+		"OOMKilled events in last hour: 0",
+		"INFO no panic: all checks passed",
+		"possible OOMKilled",
+		"panic: false",
+		"OOMKilled events in past 15 minutes: unknown",
+	} {
+		h := NewHeuristicModel()
+		a, err := h.Analyze(t.Context(), "test", line)
+		if err != nil || !strings.Contains(a.TextResponse, CategoryCannotDetermine) {
+			t.Errorf("initial %q: %v %v", line, a, err)
+		}
+		b, err := h.SendToolResults(t.Context(), "test", []protocol.ToolCallResult{{ToolName: "get_pod_logs", Result: line}})
+		if err != nil || !strings.Contains(b.TextResponse, CategoryCannotDetermine) {
+			t.Errorf("follow-up %q: %v %v", line, b, err)
+		}
+	}
+}
+
+func TestMixedCriticalEvidence(t *testing.T) {
+	for _, tc := range []struct{ line, category, evidence string }{
+		{"OOMKilled events in past hour: 0; Reason: OOMKilled", CategoryOOMKilled, "Reason: OOMKilled"},
+		{"no panic: healthy, panic: index out of range", CategoryCrashLoopBadConfig, "panic: index out of range"},
+		{"No OOMKilled event\njava.lang.OutOfMemoryError: Java heap space", CategoryOOMKilled, "java.lang.OutOfMemoryError: Java heap space"},
+	} {
+		cat, _, quote, ok := matchRules(tc.line, podTableState{})
+		if !ok || cat != tc.category || quote != tc.evidence {
+			t.Errorf("%q got %s citing %q", tc.line, cat, quote)
+		}
+	}
+}

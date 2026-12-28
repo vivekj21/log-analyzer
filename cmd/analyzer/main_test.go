@@ -561,3 +561,21 @@ func TestCriticalObservations(t *testing.T) {
 		t.Fatalf("exit %d: %s %s", r.code, r.stdout, r.stderr)
 	}
 }
+
+func TestUnsupportedCriticalCLI(t *testing.T) {
+	e := newEnv(t)
+	for _, line := range []string{
+		"No signs of an OOMKilled event",
+		"No evidence of an OOMKilled event",
+		"OOMKilled events in last hour: 0",
+		"INFO no panic: all checks passed",
+	} {
+		if err := os.WriteFile(e.logFile, []byte(line+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r := e.logRun(t, e.noGit)
+		if r.code != 0 || strings.Contains(r.stdout, "**Severity:** P0") || !strings.Contains(r.stdout, "Not determined") {
+			t.Errorf("%q: exit %d: %.145s %s", line, r.code, r.stdout, r.stderr)
+		}
+	}
+}
