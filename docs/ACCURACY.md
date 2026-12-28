@@ -14,7 +14,7 @@ In the run on 2026-11-25, one held-out case, `silent-crash`, went wrong every ti
 
 What changed afterwards, in the order it happened:
 
-- A report that names `CRASHLOOP_BAD_CONFIG` must now quote at least one verified line from the application's own output (the pod logs). If it quoted nothing at all, or quoted lines but none come from there, the report says "cannot tell", keeps the model's guess visible, and says why. Other causes are not affected. A cause is added to this rule only when real runs show it is needed.
+- A report naming `CRASHLOOP_BAD_CONFIG` needs a verified quote from successful `get_pod_logs` output that shows an explicit configuration failure, such as an invalid configuration or a missing required setting. A startup message, restart count or generic panic alone is insufficient. The report keeps the original claim and says it cannot tell when support is missing. [Quotation and support checks](API.md#reading-the-evidence) are separate. This English pattern check can miss unusual wording and cannot establish which of several concurrent faults caused a restart. Other categories have no equivalent support rule yet.
 - `silent-crash` moved from held-out to dev, because the rule was written after seeing its result. It no longer counts as a clean held-out test.
 - Three new cases were added before any run: `silent-exit-2` (dev), `silent-segfault` (held-out) and `silent-config-lookalike` (held-out, with a config-looking environment variable that invites a bad-config guess).
 

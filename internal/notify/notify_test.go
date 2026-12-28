@@ -201,3 +201,17 @@ func TestPostStopsWhenTheContextEnds(t *testing.T) {
 		t.Fatalf("err=%v after %s", err, time.Since(start))
 	}
 }
+
+func TestNotifySeparatesSupportFromQuotes(t *testing.T) {
+	m := msg()
+	m.Category = "CANNOT_DETERMINE"
+	m.DiagnosticSupport = "unsupported"
+	text := slackText2(t, SlackBody(m))
+	if !strings.Contains(text, "all 2 quoted lines found") || !strings.Contains(text, "Diagnostic support: unsupported") {
+		t.Fatal(text)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(JSONBody(m), &body); err != nil || body["diagnostic_support"] != "unsupported" || body["evidence_check"] != "verified" {
+		t.Fatalf("%v %v", err, body)
+	}
+}

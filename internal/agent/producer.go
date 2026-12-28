@@ -404,11 +404,12 @@ func partialReport(inv *protocol.Investigation, reason string) report.Report {
 	return report.Report{
 		ID: inv.ID, Namespace: inv.Namespace, Service: inv.Service, Symptom: inv.Symptom,
 		Category: llm.CategoryCannotDetermine, Confidence: "LOW",
-		Summary:       "Cannot tell. The investigation did not finish: " + reason,
-		Evidence:      []report.Evidence{},
-		EvidenceCheck: report.Check{Result: "not_needed"},
-		Notes:         append([]string{"The investigation stopped before it reached a conclusion."}, inv.ScopeNotes()...),
-		ToolCalls:     len(inv.Evidence),
+		Summary:           "Cannot tell. The investigation did not finish: " + reason,
+		Evidence:          []report.Evidence{},
+		EvidenceCheck:     report.Check{Result: "not_needed"},
+		DiagnosticSupport: report.Support{Result: "not_needed"},
+		Notes:             append([]string{"The investigation stopped before it reached a conclusion."}, inv.ScopeNotes()...),
+		ToolCalls:         len(inv.Evidence),
 	}
 }
 
@@ -417,7 +418,12 @@ func partialReport(inv *protocol.Investigation, reason string) report.Report {
 func buildReport(inv *protocol.Investigation, analysis protocol.AnalyzeResponsePayload) report.Report {
 	outs := make([]report.Output, 0, len(inv.Evidence))
 	for _, ev := range inv.Evidence {
-		outs = append(outs, report.Output{Tool: ev.ToolName, Text: ev.Output + "\n" + ev.Error})
+		// Collection errors and policy denials are not workload observations.
+		out := report.Output{Tool: ev.ToolName, InvocationID: ev.InvocationID}
+		if ev.ExitCode == 0 {
+			out.Text = ev.Output
+		}
+		outs = append(outs, out)
 	}
 	rep := report.Build(analysis.RawAnalysis, report.Input{
 		ID: inv.ID, Namespace: inv.Namespace, Service: inv.Service, Symptom: inv.Symptom,
