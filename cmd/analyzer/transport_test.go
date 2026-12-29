@@ -18,7 +18,7 @@ func TestRESTServerPolicy(t *testing.T) {
 		"https://api.example.org/prefix/": "https://api.example.org/prefix",
 		"[::1]:8080":                      "http://[::1]:8080",
 		"127.0.0.2:8080":                  "http://127.0.0.2:8080",
-		"LOCALHOST:8080":                  "http://LOCALHOST:8080",
+		"LOCALHOST:8080":                  "http://localhost:8080",
 		"[2001:db8::1]:8080":              "https://[2001:db8::1]:8080",
 	} {
 		got, err := normalizeServer(input, false)

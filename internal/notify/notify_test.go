@@ -215,3 +215,32 @@ func TestNotifySeparatesSupportFromQuotes(t *testing.T) {
 		t.Fatalf("%v %v", err, body)
 	}
 }
+
+func TestWebhookPlaintextHosts(t *testing.T) {
+	if _, err := New("http://service.localhost/hook"); err == nil {
+		t.Error("accepted nonliteral loopback alias")
+	}
+	if _, err := New("http://LOCALHOST/hook"); err == nil {
+		t.Error("accepted a name outside the HTTP proxy bypass")
+	}
+}
+
+func TestWebhookRejectsDowngrade(t *testing.T) {
+	var sent, forwarded atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { forwarded.Add(1) }))
+	defer target.Close()
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent.Add(1)
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+	s, err := New(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.client.Transport = origin.Client().Transport
+	err = fast(s).Post(t.Context(), []byte(`{"log":"synthetic"}`))
+	if err == nil || sent.Load() != 1 || forwarded.Load() != 0 {
+		t.Fatalf("sent %d, forwarded %d, error %v", sent.Load(), forwarded.Load(), err)
+	}
+}

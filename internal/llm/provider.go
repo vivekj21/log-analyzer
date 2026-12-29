@@ -46,7 +46,7 @@ func (c ProviderConfig) Validate() error {
 		if strings.TrimSpace(c.Model) == "" {
 			return fmt.Errorf("--provider=%s needs --model (model names change often, so there is no built-in default)", c.Provider)
 		}
-		if _, err := checkBaseURL(c.baseURL(), c.AllowHTTP); err != nil {
+		if _, err := checkBaseURL("--base-url", c.baseURL(), c.AllowHTTP); err != nil {
 			return err
 		}
 	default:
@@ -67,22 +67,22 @@ func (c ProviderConfig) baseURL() string {
 
 // checkBaseURL refuses to send the key and the logs over plain http, except to this machine
 // (Ollama and similar local servers).
-func checkBaseURL(raw string, allowHTTP bool) (*url.URL, error) {
+func checkBaseURL(label, raw string, allowHTTP bool) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("--base-url %q is not a valid address", raw)
+	if err != nil || u.Hostname() == "" {
+		return nil, fmt.Errorf("%s is not a valid address", label)
 	}
 	switch u.Scheme {
 	case "https":
 		return u, nil
 	case "http":
 		h := u.Hostname()
-		if allowHTTP || h == "localhost" || net.ParseIP(h) != nil && net.ParseIP(h).IsLoopback() {
+		if allowHTTP || h == "localhost" || net.ParseIP(h).IsLoopback() {
 			return u, nil
 		}
-		return nil, fmt.Errorf("--base-url %q uses plain http to another machine; the key and your logs would travel unencrypted. Use https, or a server on this machine (localhost), or add --allow-http if you accept that (for example a model server inside your own cluster)", raw)
+		return nil, fmt.Errorf("%s uses plain http to another machine; the key and your logs would travel unencrypted. Use https, or a server on this machine (localhost), or add --allow-http if you accept that (for example a model server inside your own cluster)", label)
 	}
-	return nil, fmt.Errorf("--base-url %q must start with https:// (or http://localhost)", raw)
+	return nil, fmt.Errorf("%s must start with https:// (or http://localhost)", label)
 }
 
 // NewLive builds the model for the chosen provider.
@@ -99,6 +99,6 @@ func NewLive(ctx context.Context, cfg ProviderConfig, registry *toolbox.ToolRegi
 	case ProviderAnthropic:
 		return newAnthropicClient(cfg, registry), nil
 	default:
-		return NewClient(ctx, cfg.APIKey, cfg.Model, registry)
+		return newGeminiClient(ctx, cfg.APIKey, cfg.Model, registry, cfg.AllowHTTP)
 	}
 }
