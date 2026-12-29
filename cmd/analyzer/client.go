@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,21 +25,40 @@ var notWithServer = []string{
 	"llm", "recordings-dir", "dry-run", "case-id", "git", "git-repo", "branch", "save-tool-output",
 }
 
-// normalizeServer turns what a person types into a base address: "127.0.0.1:8080", ":8080" and
-// "localhost:8080" get http://, and a trailing slash is dropped.
-func normalizeServer(s string) (string, error) {
+// normalizeServer decides transport before either REST command loads a token.
+// The exception is lexical: never trust a DNS answer to authorize plaintext.
+func normalizeServer(s string, allowHTTP bool) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, ":") {
 		s = "127.0.0.1" + s
 	}
-	if !strings.Contains(s, "://") {
-		s = "http://" + s
+	implicit := !strings.Contains(s, "://")
+	if implicit {
+		s = "https://" + s
 	}
 	u, err := url.Parse(s)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return "", fmt.Errorf("%q is not a server address. Use something like http://127.0.0.1:8080 or just 127.0.0.1:8080", s)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", errors.New("not a server address. Use https://api.example.org or 127.0.0.1:8080 without credentials, query or fragment")
+	}
+	host := u.Hostname()
+	local := strings.ToLower(host) == "localhost" || net.ParseIP(host).IsLoopback()
+	if implicit && local {
+		u.Scheme = "http"
+	}
+	if u.Scheme == "http" && !local {
+		if !allowHTTP {
+			return "", errors.New("--server requires https for remote servers. Use --allow-server-http only if you accept sending the token and request unencrypted")
+		}
+		fmt.Fprintln(os.Stderr, "Warning: --allow-server-http sends the token and request unencrypted.")
 	}
 	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// A redirect can replay the POST body as well as the bearer token. Require
+// the operator to select the final endpoint, even with plaintext enabled.
+func restClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // usedWithServer returns the flags the person gave that cannot be used together with --server.
@@ -54,6 +74,9 @@ func usedWithServer(set map[string]bool) []string {
 
 // explainReply turns an error answer from the server into words that say what to do.
 func explainReply(code int, body []byte, retryAfter string) string {
+	if code >= 300 && code < 400 {
+		return "Server redirect refused. Set --server to the final address."
+	}
 	switch code {
 	case http.StatusUnauthorized:
 		return "The server needs a token. Give --token-file FILE (or set LOG_ANALYZER_TOKEN_FILE)."
@@ -77,6 +100,7 @@ func explainReply(code int, body []byte, retryAfter string) string {
 
 type clientArgs struct {
 	server, tokenFile, output          string
+	allowServerHTTP                    bool
 	namespace, service, symptom, since string
 	timeout                            time.Duration
 	set                                map[string]bool
@@ -89,7 +113,7 @@ func runClient(a clientArgs) int {
 		fmt.Fprintf(os.Stderr, "These options are not used with --server, because the server does the work: %s\nRemove them, or run without --server.\n", strings.Join(bad, ", "))
 		return 2
 	}
-	base, err := normalizeServer(a.server)
+	base, err := normalizeServer(a.server, a.allowServerHTTP)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -115,14 +139,18 @@ func runClient(a clientArgs) int {
 	ctx, cancelT := context.WithTimeout(ctx, a.timeout)
 	defer cancelT()
 
-	hr, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/investigations?wait=true&format=md", bytes.NewReader(body))
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/investigations?wait=true&format=md", bytes.NewReader(body))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Invalid --server address.")
+		return 2
+	}
 	hr.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		hr.Header.Set("Authorization", "Bearer "+token)
 	}
 	fmt.Fprintf(os.Stderr, "Asking the server at %s about namespace %s ...\n", base, a.namespace)
 
-	resp, err := http.DefaultClient.Do(hr)
+	resp, err := restClient(0).Do(hr)
 	if err != nil {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):

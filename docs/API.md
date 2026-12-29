@@ -24,6 +24,16 @@ log-analyzer --server 127.0.0.1:8080 --namespace shop
 server needs a token, add `--token-file FILE`. To avoid typing `--server` every time, set
 `LOG_ANALYZER_SERVER=127.0.0.1:8080` once (the command always says which server it is asking).
 
+Both `--server` and `rate --server` use HTTPS by default for remote hosts. For example,
+`--server api.example.org:8443` selects `https://api.example.org:8443`. Only `localhost`
+and literal loopback IPs default to HTTP. The CLI refuses redirects, including same-host
+redirects. Supply the final base URL without embedded credentials, query or fragment.
+
+A remote `http://` URL is rejected before loading the token unless you explicitly pass
+`--allow-server-http` on that invocation. This exposes the token, request and response
+to anyone able to read the connection. Prefer TLS termination or local port forwarding.
+Model settings such as `LLM_ALLOW_HTTP` do not enable this exception.
+
 With no API key on the server, the built-in rules answer and nothing leaves your computer. Add
 `--api-key-file FILE` to `log-analyzer serve` to use an AI model (same options as the command line:
 `--provider`, `--model`, `--base-url`). Open `http://127.0.0.1:8080/` in a browser to see these

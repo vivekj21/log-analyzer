@@ -45,6 +45,7 @@ func main() {
 		gitRepo      = flag.String("git-repo", "", "Git repository for the commit (default with --git: ~/log-analyzer-incidents). Giving this flag turns --git on")
 		output       = flag.String("output", "", "Also save the report as a markdown file. A folder (existing, or ending in /) gets a new, named file; any other value is the file to write")
 		showVersion  = flag.Bool("version", false, "Print the version and exit")
+		serverHTTP   = flag.Bool("allow-server-http", false, "Allow unencrypted remote HTTP for --server, including the bearer token")
 		server       = flag.String("server", os.Getenv("LOG_ANALYZER_SERVER"), "Ask a running `log-analyzer serve` instead of investigating here, for example 127.0.0.1:8080 (env LOG_ANALYZER_SERVER)")
 		tokenFile    = flag.String("token-file", "", "File holding the token for --server (env LOG_ANALYZER_TOKEN_FILE or LOG_ANALYZER_TOKEN do the same)")
 		maskFile     = flag.String("mask-file", os.Getenv("LOG_ANALYZER_MASK_FILE"), "File with extra masking rules (lines \"text: ...\" or \"regex: ...\"). Only adds masking")
@@ -73,7 +74,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "With --server, --mask-file applies only to a supplied --symptom. Configure tool output masking on the server.")
 			os.Exit(2)
 		}
-		os.Exit(runClient(clientArgs{server: *server, tokenFile: *tokenFile, output: *output,
+		os.Exit(runClient(clientArgs{server: *server, allowServerHTTP: *serverHTTP, tokenFile: *tokenFile, output: *output,
 			namespace: *namespace, service: *service, symptom: *symptom, since: *since, timeout: *timeout, set: flagsSet()}))
 	}
 	if *saveEvidence != "" && *logFile != "" {
