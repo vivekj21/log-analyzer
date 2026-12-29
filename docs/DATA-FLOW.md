@@ -13,7 +13,7 @@ The scorecard is in [accuracy/RESULTS.md](../accuracy/RESULTS.md). It is a small
 The safe default is less accurate on purpose. You switch to live mode yourself, knowing what leaves.
 
 ## What is sent to the model service in live mode
-- **Cluster investigation:** the symptom text you typed, and the output of the read-only kubectl tools the AI asks for (for example pod lists, events, pod logs, deployment specs). Names of namespaces, pods and services appear in that text.
+- **Cluster investigation:** the masked symptom (from the command line, REST API or Alertmanager) and the masked output of the read-only kubectl tools the AI asks for (for example pod lists, events, pod logs, deployment specs). Names of namespaces, pods and services appear in that text.
 - **Log-file mode:** if a model API key is set, the whole file, masked. A file longer than one part (50,000 characters, `--log-chunk-chars`) is read in parts: each part is its own request for notes, and a last request sends the notes (written by the model from your log) to be combined. Nothing is cut off. At most 8 parts are read (`--log-max-parts`); a longer file is not sent at all, you are told, and you can raise the limit. With no key, or with `--llm heuristic`, nothing is sent.
 - The AI's answers come back and are used to write the report.
 
@@ -31,7 +31,7 @@ It never holds: your API key (it is only the sign-in), your kubeconfig, or the K
 The service sees the model name and the request. Each service has its own rules on keeping and using it; see "Free tiers versus paid" below.
 
 ## What is masked first
-Before tool output or a log file is sent, stored or committed, these are replaced with `[REDACTED]`:
+The same rules apply to symptoms, alert text, tool output and log files. The analyzer replaces these matches with `[REDACTED]` —
 passwords, tokens, API keys and similar `name=value` pairs (also in JSON, and as environment `name:`/`value:` pairs in YAML), passwords inside URLs (`scheme://user:password@host`), `Authorization` headers, AWS keys, GitHub, Google API, Stripe, Slack and `sk-` keys, JSON Web Tokens, private-key blocks, Kubernetes Secret values, and **email addresses**.
 
 ## Your own masking rules
@@ -59,22 +59,23 @@ Only the number of rules is printed at start. You still need to check the result
 
 ## Symptoms and alerts
 
-CLI and REST symptoms, Alertmanager alert names and the selected annotation
-(summary, description or message) use the same built-in and custom masks as tool output.
-The analyzer scans complete fields before collapsing whitespace or shortening text.
-Only masked symptoms enter investigation logs, reports, Git records and model prompts.
-With `--server`, the client masks before sending and the server applies its own rules on receipt.
-If whitespace normalization reveals another match, the client sends the masked single-line
-version. For multiline input in that case it withholds the entire symptom to protect
-server-side multiline matches. Install
-format-sensitive rules on the client as well. Local rules never configure remote tool masking.
+The analyzer checks each field before it shortens the text. It checks again if putting the text on one line changes it.
 
-Avoid putting secrets in command arguments. Shell history and process listings can expose
-them before the analyzer starts. Protect webhook and REST traffic with TLS and keep raw
-request bodies out of proxy logs. A rule installed only on the server cannot mask data in transit.
+- **Command line and REST API.** The symptom is kept on one line, up to 500 characters.
+- **Alertmanager.** The analyzer combines the alert name (up to 80 characters) with up to 300 characters from `summary`. If that is empty, it tries `description`, then `message`. Logs and webhook replies use the masked name. To spot repeat alerts, the server keeps a hash in memory. It uses the name before masking, with spacing cleaned up and a limit of 80 characters.
+
+The investigation starts with the masked symptom. The same text is used in model requests, reports (even if the investigation stops early) and optional Git records.
+
+### When you use `--server`
+
+The client masks the symptom before sending it. The server then applies its own rules. To mask tool output, install your rules on the server.
+
+The client normally keeps line breaks so the server can check the original layout. If putting the text on one line reveals another match, the client sends the masked line. For multiline input in that case, it sends only `[REDACTED]`. Install rules that depend on spacing or line breaks on the client too.
+
+Keep secrets out of command arguments. Shell history and process listings can show them before the analyzer starts. Use HTTPS for REST and webhook requests and keep request bodies out of proxy logs. Server rules only apply after the request arrives.
 
 ## What is NOT masked
-Masking is pattern-based, so it is a safety net, not a guarantee. You can add your own patterns (see "Your own masking rules").
+Masking can miss anything outside the patterns. For example, a value that is hidden in `password=example` may still be visible if you paste the value on its own. Unless you add a matching rule, the following can also remain visible.
 - Names, phone numbers, IP addresses, customer or order IDs, a secret written inside a sentence (for example "the password is ..."), and any secret in a format the patterns do not know.
 - Free text in your logs that does not look like a secret or an email.
 

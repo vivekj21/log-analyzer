@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"k8s-log-analyzer/internal/protocol"
+	"k8s-log-analyzer/internal/redact"
 	"k8s-log-analyzer/internal/toolbox"
 )
 
@@ -69,5 +70,38 @@ func TestFailedCommandPreventsHealthyReport(t *testing.T) {
 	r := buildReport(inv, protocol.AnalyzeResponsePayload{RawAnalysis: "Root Cause: healthy\nConfidence: HIGH\nEvidence:\n- `web 1/1 Running 0 2d`\nROOT_CAUSE_CATEGORY: NO_FAULT"})
 	if r.Category != "CANNOT_DETERMINE" || !strings.Contains(r.Markdown(), "get_pod_logs") || !strings.Contains(r.Markdown(), "failed") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// Bypass the CLI and HTTP handlers to exercise the producer's own masking.
+func TestSymptomMaskingInvestigation(t *testing.T) {
+	rules, err := redact.ParseRules([]byte("text: ClientExample\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	redact.SetExtra(rules)
+	t.Cleanup(func() { redact.SetExtra(nil) })
+
+	p := NewProducerAgent(protocol.NewAgentBus(4), toolbox.NewToolRegistry(), nil, nil)
+	p.startInvestigation(t.Context(), protocol.NewMessage(protocol.MsgInvestigate, "inv-mask", "test", "producer", protocol.InvestigatePayload{
+		Namespace: "shop", Symptom: "slow owner@example.org ClientExample password=syntheticOpaqueValue",
+	}))
+	inv := p.investigations["inv-mask"]
+	if inv == nil {
+		t.Fatal("investigation missing")
+	}
+	partial := partialReport(inv, "timeout")
+	inv.Complete()
+	full := buildReport(inv, protocol.AnalyzeResponsePayload{RawAnalysis: "ROOT_CAUSE_CATEGORY: CANNOT_DETERMINE"})
+	git := buildGitRequest(inv, "", "", full.Markdown(), "", false)
+	for name, symptom := range map[string]string{"state": inv.Symptom, "partial report": partial.Symptom, "report": full.Symptom, "Git request": git.Symptom} {
+		if !strings.HasPrefix(symptom, "slow ") || strings.Count(symptom, "[REDACTED]") != 3 {
+			t.Errorf("%s should retain the symptom and mask all three values", name)
+		}
+	}
+	for _, text := range []string{inv.Symptom, partial.Markdown(), git.ReportMarkdown, git.Title, git.Symptom} {
+		if strings.Contains(text, "owner@") || strings.Contains(text, "ClientExample") || strings.Contains(text, "syntheticOpaqueValue") {
+			t.Error("sensitive text survived masking")
+		}
 	}
 }
