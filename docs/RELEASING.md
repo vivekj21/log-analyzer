@@ -8,12 +8,16 @@ everything by itself (`.github/workflows/release.yml`). Nobody builds or signs a
 - The program for 5 systems: Linux (Intel/AMD and ARM), macOS (Intel and Apple chip), Windows (Intel/AMD).
   Each is one file in an archive, with the README, LICENSE and NOTICE.
 - `checksums.txt`, a signed copy of it (`checksums.txt.sigstore.json`), and a build-provenance
-  attestation. Together they let anyone check a download. How: "Verify a download" in the README.
+  attestation. Together they let anyone check a download. How: "Verify a download" in [INSTALL.md](INSTALL.md#verify-a-download).
 - A software bill of materials (`*.sbom.json`) for each archive.
 - A container image, `ghcr.io/vivekj21/log-analyzer`, for Linux Intel/AMD and ARM, also signed and attested.
 
 Every pull request already builds these 5 programs (job `release-check` in `ci.yml`), without
 publishing anything. The release workflow refuses a tag that is not a version, or whose commit is not on `main`.
+
+## Release checklist
+
+See the [0.4.0 review](RELEASE-CHECKLIST.md) for evidence and manual checks.
 
 ## Rehearse first
 
@@ -38,7 +42,7 @@ the rights, and nothing deletes it by itself.
 4. Check the result:
    - The Releases page shows `v0.1.0-rc1` as a pre-release with 5 archives, `checksums.txt`,
      `checksums.txt.sigstore.json` and 5 `.sbom.json` files.
-   - Download the archive for your system and do the 3 checks from "Verify a download" in the README.
+   - Download the archive for your system and do the 3 checks from "Verify a download" in [INSTALL.md](INSTALL.md#verify-a-download).
    - Unpack it and run `log-analyzer --version`. It must say `0.1.0-rc1` and a commit.
    - Image: `docker run --rm ghcr.io/vivekj21/log-analyzer:0.1.0-rc1 --version`. A new image package is
      private at first, so run `docker login ghcr.io` first (user name: your GitHub name; password: a token with `read:packages`).
@@ -75,7 +79,7 @@ Do all three. Replace the tag name if you used another.
    Change visibility, Public. Also connect the package to the repository so it shows on the repository page.
 5. Do the checks from the rehearsal once more on the real files.
 
-Use the next number for every release: `v0.1.1` for fixes, `v0.3.0` for new features. Never reuse or move a
+Use the next number for every release: `v0.1.1` for fixes, `v0.4.0` for new features. Never reuse or move a
 published tag. If a real release is wrong, publish the next version.
 
 ## Keep it healthy

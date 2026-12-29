@@ -414,3 +414,33 @@ func TestAlertmanagerPartialRetry(t *testing.T) {
 	<-s.queue
 	post(200, "")
 }
+
+func TestMetrics(t *testing.T) {
+	f := &fake{}
+	s := New(Config{Token: "secret", QueueMax: 1}, f)
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	if code, _, _ := do(t, "GET", ts.URL+"/metrics", "", nil); code != 401 {
+		t.Fatal(code)
+	}
+	req := agent.Request{Namespace: "private-shop"}
+	for _, status := range []string{agent.StatusFailed, agent.StatusPartial, stTimeout} {
+		f.status = status
+		if _, err := s.submit(req, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.submit(req, false); err != errQueueFull {
+			t.Fatal(err)
+		}
+		s.run(context.Background(), <-s.queue)
+	}
+	code, body, h := do(t, "GET", ts.URL+"/metrics", "", map[string]string{"Authorization": "Bearer secret"})
+	if code != 200 || !strings.HasPrefix(h.Get("Content-Type"), "text/plain") || strings.Contains(body, "private-shop") {
+		t.Fatal(code, body)
+	}
+	for _, line := range []string{"queue_depth 0", "queue_capacity 1", "rejected_total 3", "finished_total 3", "failed_total 1", "partial_total 1", "timeouts_total 1"} {
+		if !strings.Contains(body, "\nlog_analyzer_"+line+"\n") {
+			t.Fatal(body)
+		}
+	}
+}

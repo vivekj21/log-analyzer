@@ -2,7 +2,9 @@
 
 What changed in each release. Newest first. How versions work: [docs/SUPPORT.md](docs/SUPPORT.md).
 
-## Unreleased
+## 0.4.0
+
+- The service exposes queue and outcome metrics at [GET /metrics](docs/PRODUCTION.md#monitoring-and-recovery). Release checks now include a vulnerability scan before publication and a hardened container startup test in CI.
 
 ### What to check before upgrading from 0.3.0
 

@@ -23,6 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t log-analyzer:ci .
+      - name: Check image user and restricted startup
+        shell: bash
+        run: |
+          test "$(docker image inspect -f '{{.Config.User}}' log-analyzer:ci)" = 10001
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp log-analyzer:ci --version | grep '^log-analyzer '
   vuln:
     runs-on: ubuntu-latest
     steps:
@@ -72,10 +78,21 @@ jobs:
         with:
           distribution: goreleaser
           version: v2.20.1
-          args: build --snapshot --clean
-      - name: The Linux program starts and reports its version
+          args: release --snapshot --clean --skip=sign,sbom,publish
+      - name: Verify all five packaged downloads
+        working-directory: dist
         run: |
-          bin=$(find dist -type f -path '*linux_amd64*' -name log-analyzer | head -1)
-          test -n "$bin"
-          "$bin" --version
-          "$bin" --version | grep -q '^log-analyzer '
+          sha256sum -c checksums.txt
+          for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64; do
+            ext=tar.gz
+            if [[ $platform == windows_* ]]; then ext=zip; fi
+            files=( log-analyzer_*_${platform}."$ext" )
+            test "${#files[@]}" = 1
+            test -s "${files[0]}"
+            awk '{print $2}' checksums.txt | grep -Fx "${files[0]}"
+          done
+      - name: Start the packaged Linux program
+        run: |
+          tar -xzf dist/log-analyzer_*_linux_amd64.tar.gz -C "$RUNNER_TEMP" log-analyzer
+          "$RUNNER_TEMP/log-analyzer" --version > version.txt
+          grep '^log-analyzer ' version.txt
