@@ -91,7 +91,7 @@ type Server struct {
 	mu     sync.Mutex
 	jobs   map[string]*job
 	order  []string
-	recent map[string]time.Time // alert key -> when it was last investigated
+	recent map[string]time.Time // alert key -> last admission or overloaded retry
 
 	rateable map[string]*rateMeta // finished reports that can still be rated (longer than the reports themselves are kept)
 }
@@ -430,6 +430,7 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 		Started []started `json:"started"`
 		Skipped []skipped `json:"skipped"`
 	}{[]started{}, []skipped{}}
+	var covered []string
 	full := false
 	for i, a := range p.Alerts {
 		if i >= maxAlertsPerPost {
@@ -445,14 +446,18 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case prob != nil:
 				ok, reason = false, prob.Message
-			case s.seenRecently(req, identity):
-				ok, reason = false, fmt.Sprintf("already investigated in the last %s", s.cfg.Dedupe)
 			default:
-				j, err := s.submit(req, s.cfg.Notifier != nil)
-				if err != nil {
+				key := alertKey(req, identity)
+				j, duplicate, err := s.submitAlert(req, key)
+				if err == nil {
+					covered = append(covered, key)
+				}
+				switch {
+				case duplicate:
+					ok, reason = false, fmt.Sprintf("already investigated (dedupe window %s)", s.cfg.Dedupe)
+				case err != nil:
 					ok, reason, full = false, "the queue is full", true
-					s.forgetRecent(req, identity)
-				} else {
+				default:
 					log.Printf("[Serve] investigation %s accepted from alert %q (namespace %s)", j.id, name, req.Namespace)
 					out.Started = append(out.Started, started{j.id, name, req.Namespace, req.Service})
 				}
@@ -462,9 +467,17 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 			out.Skipped = append(out.Skipped, skipped{name, reason})
 		}
 	}
-	if len(out.Started) == 0 && full {
+	if full {
+		// A large batch can take longer than one dedupe window to drain.
+		// Keep accepted keys alive while the sender continues retrying.
+		s.mu.Lock()
+		now := s.now()
+		for _, key := range covered {
+			s.recent[key] = now
+		}
+		s.mu.Unlock()
 		w.Header().Set("Retry-After", "30")
-		writeJSON(w, http.StatusTooManyRequests, out) // Alertmanager retries on this
+		writeJSON(w, http.StatusServiceUnavailable, out) // Alertmanager retries 5xx deliveries.
 		return
 	}
 	code := http.StatusOK
@@ -481,6 +494,26 @@ var errQueueFull = errors.New("queue full")
 func (s *Server) submit(req agent.Request, notify bool) (*job, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.submitLocked(req, notify)
+}
+
+// Check and record admission under the same lock so a concurrent delivery
+// cannot see a duplicate for a job that fails to enter the queue.
+func (s *Server) submitAlert(req agent.Request, key string) (*job, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	if last, ok := s.recent[key]; ok && now.Sub(last) < s.cfg.Dedupe {
+		return nil, true, nil
+	}
+	j, err := s.submitLocked(req, s.cfg.Notifier != nil)
+	if err == nil {
+		s.recent[key] = now
+	}
+	return j, false, err
+}
+
+func (s *Server) submitLocked(req agent.Request, notify bool) (*job, error) {
 	s.purgeLocked()
 	j := &job{id: protocol.GenerateID(), req: req, notify: notify, created: s.now(), status: stQueued, done: make(chan struct{})}
 	select {
@@ -575,23 +608,6 @@ func (s *Server) lookupNoPurge(id string) *job {
 
 func alertKey(req agent.Request, name string) string {
 	return req.Namespace + "|" + req.Service + "|" + name
-}
-
-func (s *Server) seenRecently(req agent.Request, name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	k := alertKey(req, name)
-	if t, ok := s.recent[k]; ok && s.now().Sub(t) < s.cfg.Dedupe {
-		return true
-	}
-	s.recent[k] = s.now()
-	return false
-}
-
-func (s *Server) forgetRecent(req agent.Request, name string) {
-	s.mu.Lock()
-	delete(s.recent, alertKey(req, name))
-	s.mu.Unlock()
 }
 
 // worker runs the queued investigations one after another.
