@@ -54,6 +54,9 @@ func (c *Client) generateWithRetry(ctx context.Context, history []*genai.Content
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		resp, err := c.client.Models.GenerateContent(ctx, c.modelName, history, c.config)
+		if denied := budgetDenial(ctx); denied != nil {
+			return nil, denied
+		}
 		if err == nil {
 			return resp, nil
 		}

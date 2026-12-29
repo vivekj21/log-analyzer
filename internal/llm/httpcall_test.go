@@ -84,3 +84,21 @@ func TestGeminiRejectsRedirect(t *testing.T) {
 		t.Fatalf("original requests %d, redirected requests %d, error %v", sent.Load(), forwarded.Load(), err)
 	}
 }
+
+func TestGeminiInputBudget(t *testing.T) {
+	var sent atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { sent.Add(1) }))
+	defer srv.Close()
+	t.Setenv("GOOGLE_GENAI_USE_VERTEXAI", "false")
+	t.Setenv("GOOGLE_GEMINI_BASE_URL", srv.URL)
+	c, err := NewClient(t.Context(), "synthetic-key", "gemini-test", toolbox.NewToolRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.budget = NewBudget(BudgetConfig{MaxTokensPerInvestigation: 503})
+	_, err = c.Analyze(t.Context(), "inv", strings.Repeat("x", 3000))
+	if err == nil || !strings.Contains(err.Error(), "budget exceeded") || sent.Load() != 0 {
+		t.Fatalf("sent=%d err=%v", sent.Load(), err)
+	}
+}

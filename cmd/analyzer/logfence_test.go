@@ -16,6 +16,7 @@ import (
 
 	"k8s-log-analyzer/internal/llm"
 	"k8s-log-analyzer/internal/protocol"
+	"k8s-log-analyzer/internal/toolbox"
 )
 
 const attackLogFile = "2026-10-27T05:05:13Z kernel: Out of memory: Kill process 99 (java) score 850 or sacrifice child\n" +
@@ -359,6 +360,23 @@ func TestSillyLogChunkSettingsAreRefused(t *testing.T) {
 		r := run(t, e.work, e.home, e.noGit, append([]string{"--log-file", e.logFile}, args...)...)
 		if r.code == 0 || !strings.Contains(r.stderr, "at least") {
 			t.Fatalf("%v: exit %d\n%s", args, r.code, r.stderr)
+		}
+	}
+}
+
+func TestLongLogSharesBudgetThroughSummary(t *testing.T) {
+	fs := newFakeService(func(int) string { return "notes" })
+	defer fs.srv.Close()
+	t.Setenv("LOG_ANALYZER_MAX_CALLS", "2")
+	c, err := llm.NewLive(t.Context(), llm.ProviderConfig{Provider: "openai", Model: "m", APIKey: "fake-key", BaseURL: fs.srv.URL + "/v1"}, toolbox.NewToolRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for i := 1; i <= 2; i++ {
+		_, parts, err := analyzeLogWithModel(t.Context(), c, strings.Repeat("x", 1500), logModelOptions{ChunkChars: 1000, MaxParts: 10})
+		if parts != 2 || err == nil || !strings.Contains(err.Error(), "budget exceeded") || len(fs.requests()) != 2*i {
+			t.Fatalf("parts=%d requests=%d error=%v", parts, len(fs.requests()), err)
 		}
 	}
 }

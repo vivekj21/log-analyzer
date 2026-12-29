@@ -330,6 +330,7 @@ func askLogModel(ctx context.Context, client llm.Model, id, prompt string) (stri
 // part, each part as its own request for notes, then one more request combines the notes. Nothing is
 // left out. The caller has already checked that the number of parts is allowed.
 func analyzeLogWithModel(ctx context.Context, client llm.Model, maskedLog string, opt logModelOptions) (string, int, error) {
+	ctx = llm.WithBudgetJob(ctx)
 	parts := agent.SplitLog(maskedLog, opt.ChunkChars)
 	if len(parts) <= 1 {
 		prompt, err := agent.BuildLogFilePrompt(maskedLog)

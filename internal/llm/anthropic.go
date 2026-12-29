@@ -134,7 +134,7 @@ func (c *AnthropicClient) step(ctx context.Context, invID string, msgs []anMessa
 		body["tools"] = c.tools
 	}
 	var parsed anResponse
-	err := guardedCall(c.budget, invID, func() (int64, error) {
+	err := guardedCall(ctx, c.budget, invID, func(ctx context.Context) (int64, error) {
 		raw, err := c.caller.post(ctx, c.url, c.headers, body)
 		if err != nil {
 			return 0, err

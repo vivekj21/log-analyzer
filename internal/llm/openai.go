@@ -122,7 +122,7 @@ func (c *OpenAIClient) step(ctx context.Context, invID string, msgs []oaMessage)
 		body["tools"] = c.tools
 	}
 	var parsed oaResponse
-	err := guardedCall(c.budget, invID, func() (int64, error) {
+	err := guardedCall(ctx, c.budget, invID, func(ctx context.Context) (int64, error) {
 		raw, err := c.caller.post(ctx, c.url, c.headers, body)
 		if err != nil {
 			return 0, err

@@ -36,7 +36,7 @@ func rejectModelRedirect(*http.Request, []*http.Request) error {
 func newHTTPCaller(tag string, secrets ...string) *httpCaller {
 	return &httpCaller{
 		tag:     tag,
-		client:  &http.Client{Timeout: 180 * time.Second, CheckRedirect: rejectModelRedirect},
+		client:  &http.Client{Transport: budgetTransport{}, Timeout: 180 * time.Second, CheckRedirect: rejectModelRedirect},
 		secrets: secrets,
 	}
 }
@@ -76,6 +76,9 @@ func (h *httpCaller) post(ctx context.Context, url string, headers map[string]st
 			req.Header.Set(k, v)
 		}
 		resp, err := h.client.Do(req)
+		if denied := budgetDenial(ctx); denied != nil {
+			return nil, denied
+		}
 		var wait time.Duration
 		var retry bool
 		if err != nil {
@@ -143,22 +146,40 @@ func retryAfterStatus(status int, retryAfter string, attempt int) (time.Duration
 	return 0, false
 }
 
-// guardedCall applies the budget around one model call.
-func guardedCall(b *Budget, invID string, do func() (tokens int64, err error)) error {
-	if b != nil {
-		if err := b.Allow(invID); err != nil {
-			return err
+// Check the serialized body at dispatch, including SDK retries and tool schemas.
+type budgetTransport struct{}
+
+func (budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t, ok := req.Context().Value(turnKey{}).(*modelTurn); ok {
+		if err := t.reserve(req.ContentLength); err != nil {
+			t.denied = err
+			if req.Body != nil {
+				req.Body.Close()
+			}
+			return nil, err
 		}
 	}
-	tokens, err := do()
-	if b != nil {
-		switch {
-		case err == nil:
-			b.Succeed()
-			b.Record(invID, tokens)
-		default:
-			b.Fail()
-		}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func guardedCall(ctx context.Context, b *Budget, invID string, do func(context.Context) (tokens int64, err error)) error {
+	if b == nil {
+		_, err := do(ctx)
+		return err
+	}
+	turn := &modelTurn{b: b, job: b.job(ctx, invID)}
+	if err := b.allow(turn.job); err != nil {
+		return err
+	}
+	tokens, err := do(context.WithValue(ctx, turnKey{}, turn))
+	if turn.denied != nil {
+		return turn.denied
+	}
+	if err == nil {
+		b.Succeed()
+		turn.reconcile(tokens)
+	} else if ctx.Err() == nil {
+		b.Fail()
 	}
 	return err
 }

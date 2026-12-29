@@ -100,7 +100,7 @@ An agent loop with a paid model can run away: loop forever, or burn tokens. Limi
 | Follow-up rounds | 10 | `agent/producer.go` |
 | Model calls per investigation | 30 | `llm/budget.go` (`LOG_ANALYZER_MAX_CALLS`) |
 | Tokens per investigation | 400,000 | `LOG_ANALYZER_MAX_TOKENS` |
-| Tokens per process | 4,000,000 | `LOG_ANALYZER_MAX_TOTAL_TOKENS` |
+| Tokens per live model client | 4,000,000 | `LOG_ANALYZER_MAX_TOTAL_TOKENS` |
 | **Circuit breaker** | opens after 5 failures in a row, pauses for 60 seconds | `LOG_ANALYZER_BREAKER_*` |
 
 A **circuit breaker** stops calls for a while after repeated failures, instead of hammering a service that is down. Setting a limit to 0 turns that limit off.
@@ -161,7 +161,7 @@ What the numbers do **not** show: the cases were written by the author, they are
 - **Security.** Prompt injection is a *software* problem as much as an AI one: the fix is least privilege, which is the allowlist, the namespace scope, and a read-only service account.
 - **Kubernetes.** The 16 categories are real Kubernetes failure modes (pod status, events, quotas, RBAC, probes). The model needs Kubernetes knowledge to choose among them.
 - **Go.** `llm.Model` is a small interface, so wrappers stack naturally: the category guard and the recorder each wrap another model. The budget and the retry logic sit inside the live clients.
-- **Cost.** Tokens are the unit of cost and of rate limits. The budget turns that into a hard stop.
+- **Cost.** Tokens are the unit of cost and of rate limits. The [budget](../CONFIG.md#model-budgets) checks estimated input on each attempt. Output and tokenization can push costs above the estimate. Enforce spending limits at the provider.
 
 ## 12. Industry standard versus here
 
