@@ -112,12 +112,21 @@ type Client struct {
 }
 
 func NewClient(ctx context.Context, apiKey, modelName string, registry *toolbox.ToolRegistry) (*Client, error) {
+	return newGeminiClient(ctx, apiKey, modelName, registry, false)
+}
+
+func newGeminiClient(ctx context.Context, apiKey, modelName string, registry *toolbox.ToolRegistry, allowHTTP bool) (*Client, error) {
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:     apiKey,
 		HTTPClient: &http.Client{Transport: budgetTransport{}, CheckRedirect: rejectModelRedirect},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Gemini client: %w", err)
+	}
+
+	// The SDK resolves its own endpoint overrides independently of --base-url.
+	if _, err := checkBaseURL("Gemini SDK endpoint", client.ClientConfig().HTTPOptions.BaseURL, allowHTTP); err != nil {
+		return nil, err
 	}
 
 	funcDecls := toolDefsToFuncDecls(registry.AllTools())

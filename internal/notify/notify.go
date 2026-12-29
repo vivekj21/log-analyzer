@@ -49,7 +49,7 @@ type Sender struct {
 func New(raw string) (*Sender, error) {
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Hostname() == "" {
 		return nil, fmt.Errorf("the notification address is not a web address (the address itself is not shown, because it is a secret)")
 	}
 	host := u.Hostname()
@@ -69,7 +69,7 @@ func New(raw string) (*Sender, error) {
 }
 
 func isLoopback(host string) bool {
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if host == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(host)

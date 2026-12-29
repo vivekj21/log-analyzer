@@ -42,7 +42,11 @@ func normalizeServer(s string, allowHTTP bool) (string, error) {
 		return "", errors.New("not a server address. Use https://api.example.org or 127.0.0.1:8080 without credentials, query or fragment")
 	}
 	host := u.Hostname()
-	local := strings.ToLower(host) == "localhost" || net.ParseIP(host).IsLoopback()
+	// Go's HTTP proxy bypass matches the literal lowercase name.
+	if strings.ToLower(host) == "localhost" {
+		u.Host = strings.ToLower(u.Host)
+	}
+	local := u.Hostname() == "localhost" || net.ParseIP(host).IsLoopback()
 	if implicit && local {
 		u.Scheme = "http"
 	}

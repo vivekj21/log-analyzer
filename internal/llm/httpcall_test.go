@@ -102,3 +102,22 @@ func TestGeminiInputBudget(t *testing.T) {
 		t.Fatalf("sent=%d err=%v", sent.Load(), err)
 	}
 }
+
+func TestGeminiSDKTransportPolicy(t *testing.T) {
+	t.Setenv("GOOGLE_GENAI_USE_VERTEXAI", "false")
+	t.Setenv("GOOGLE_GEMINI_BASE_URL", "http://model.invalid/secret-path")
+	cfg := ProviderConfig{Provider: ProviderGemini, APIKey: "synthetic-key", Model: "gemini-test"}
+	for _, allow := range []bool{false, true} {
+		cfg.AllowHTTP = allow
+		c, err := NewLive(t.Context(), cfg, toolbox.NewToolRegistry())
+		if err == nil {
+			c.Close()
+		}
+		if allow && err != nil {
+			t.Fatal(err)
+		}
+		if !allow && (err == nil || !strings.Contains(err.Error(), "--allow-http") || strings.Contains(err.Error(), "secret-path")) {
+			t.Errorf("unexpected SDK endpoint validation result: %v", err)
+		}
+	}
+}
