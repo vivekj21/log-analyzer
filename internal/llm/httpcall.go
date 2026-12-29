@@ -28,8 +28,17 @@ type httpCaller struct {
 	secrets []string // scrubbed from every error text
 }
 
+// Even same-origin redirects can replay logs and credentials to a different service.
+func rejectModelRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
 func newHTTPCaller(tag string, secrets ...string) *httpCaller {
-	return &httpCaller{tag: tag, client: &http.Client{Timeout: 180 * time.Second}, secrets: secrets}
+	return &httpCaller{
+		tag:     tag,
+		client:  &http.Client{Timeout: 180 * time.Second, CheckRedirect: rejectModelRedirect},
+		secrets: secrets,
+	}
 }
 
 func (h *httpCaller) scrub(s string) string {
@@ -76,6 +85,10 @@ func (h *httpCaller) post(ctx context.Context, url string, headers map[string]st
 			lastErr = fmt.Errorf("request failed: %s", h.scrub(err.Error()))
 			wait, retry = time.Duration(3*attempt)*retryScale, attempt < 3
 		} else {
+			if resp.StatusCode/100 == 3 {
+				resp.Body.Close()
+				return nil, fmt.Errorf("HTTP %d: model redirect refused", resp.StatusCode)
+			}
 			data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 			resp.Body.Close()
 			if rerr != nil {
