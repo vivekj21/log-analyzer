@@ -433,3 +433,18 @@ func TestSupportStatusDoesNotOverstateChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeSupport(t *testing.T) {
+	const line = "Warning Unhealthy pod/web-a Readiness probe failed: HTTP 503"
+	for _, tc := range []struct{ row, cat, want string }{
+		{"web-a 0/1 Running 0 1h", "READINESS_PROBE_FAIL", "supported"},
+		{"web-a 1/1 Running 0 1h", "READINESS_PROBE_FAIL", "unsupported"},
+		{"db-b 0/1 Running 0 1h", "READINESS_PROBE_FAIL", "unsupported"},
+		{"web-a 0/1 Running 3 1h", "LIVENESS_PROBE_KILL", "unsupported"},
+	} {
+		r := Build("Root Cause: Probe failure\nConfidence: HIGH\nEvidence:\n- `"+line+"`\n\nROOT_CAUSE_CATEGORY: "+tc.cat, Input{Outputs: []Output{{Tool: "list_pods", Text: tc.row}, {Tool: "get_events", Text: line}}})
+		if r.DiagnosticSupport.Result != tc.want || (tc.want == "unsupported" && (r.Category != "CANNOT_DETERMINE" || r.Confidence != "LOW")) {
+			t.Fatalf("%+v", r)
+		}
+	}
+}

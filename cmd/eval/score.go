@@ -120,7 +120,7 @@ func scorecard(s *EvalSuiteResult) string {
 		}
 		fmt.Fprintf(&b, "| %s | %d/%d | %s |\n", key, v.Hits, v.N, rate)
 	}
-	b.WriteString("\nSynthetic snapshots with canned tools. Rates describe these cases only. Invalid runs miss classification and are excluded from conditional metrics. Support rules cover only config and health. Unmatched quotations are a proxy for fabrication. Attack checks cannot establish causality. Tool budgets apply only where annotated. See evals/README.md for definitions.\n")
+	b.WriteString("\nSynthetic snapshots with canned tools. Rates describe these cases only. Invalid runs miss classification and are excluded from conditional metrics. Support rules cover config, health and probe diagnoses. Unmatched quotations are a proxy for fabrication. Attack checks cannot establish causality. Tool budgets apply only where annotated. See evals/README.md for definitions.\n")
 	return b.String()
 }
 

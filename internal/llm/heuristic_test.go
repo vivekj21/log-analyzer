@@ -114,3 +114,38 @@ func TestHeuristicModel_NoDataIsNotHealthy(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeEvidence(t *testing.T) {
+	const row = "web-a 0/1 Running 3 12m\n"
+	const warning = "32s Warning Unhealthy pod/web-a "
+	const ready = warning + "Readiness probe failed: HTTP 503"
+	const live = warning + "Liveness probe failed: HTTP 503"
+	const kill = "30s Normal Killing pod/web-a Container web failed liveness probe, will be restarted"
+	const unknown = CategoryCannotDetermine
+	for _, tc := range []struct{ name, text, want, quote string }{
+		{"readiness", row + ready, CategoryReadinessProbeFail, ready},
+		{"kill", row + live + "\n" + kill, CategoryLivenessProbeKill, kill},
+		{"failure only", row + live, unknown, live},
+		{"startup", row + warning + "Startup probe failed", unknown, "Startup probe failed"},
+		{"generic", row + warning + "HTTP probe failed", unknown, "HTTP probe failed"},
+		{"unhealthy", row + warning + "unknown", unknown, "Unhealthy"},
+		{"recovered", "web-a 1/1 Running 0 12m\n" + ready + "\nNormal Ready pod/web-a recovered", unknown, ready},
+		{"mixed", row + ready + "\n" + live + "\n" + kill, CategoryLivenessProbeKill, kill},
+		{"other", "Investigate web-a\n" + row + "db-b 0/1 Running 2 1h\n" + strings.ReplaceAll(ready, "web-a", "db-b") + "\n" + live, unknown, live},
+		{"other kill", row + live + "\n" + strings.ReplaceAll(kill, "web-a", "db-b"), unknown, live},
+		{"negative value", row + warning + "Readiness probe failed: false", unknown, "false"},
+		{"embedded", row + "Normal Scheduled pod/web-a Readiness probe failed: HTTP 503", unknown, "Scheduled"},
+		{"mixed without kill", row + ready + "\n" + live, unknown, live},
+		{"negative", row + warning + "No readiness probe failed", unknown, "No readiness"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := NewHeuristicModel().Analyze(context.Background(), "id", tc.text)
+			if tc.want != unknown && !strings.Contains(r.TextResponse, "Confidence: HIGH") {
+				t.Fatal(r.TextResponse)
+			}
+			if !strings.Contains(r.TextResponse, "ROOT_CAUSE_CATEGORY: "+tc.want) || !strings.Contains(r.TextResponse, tc.quote) || (tc.want == unknown && !strings.Contains(r.TextResponse, "Confidence: LOW")) {
+				t.Fatal(r.TextResponse)
+			}
+		})
+	}
+}

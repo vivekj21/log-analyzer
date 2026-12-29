@@ -625,13 +625,13 @@ func freeIncidentPath(dir, base string) (string, error) {
 
 // errorLineRe matches lines that look like errors, to tell a log that only looks quiet from one that has
 // errors the simple rules do not know.
-var errorLineRe = regexp.MustCompile(`\b(ERROR|FATAL|PANIC|SEVERE|CRITICAL)\b|Exception|Traceback|panic:`)
+var errorLineRe = regexp.MustCompile(`\b(ERROR|FATAL|PANIC|SEVERE|CRITICAL)\b|Exception|Traceback`)
 
 // errorLines counts the lines that look like errors.
 func errorLines(s string) int {
 	n := 0
 	for _, l := range strings.Split(s, "\n") {
-		if errorLineRe.MatchString(l) {
+		if errorLineRe.MatchString(l) || observation.Panic(l) != "" {
 			n++
 		}
 	}

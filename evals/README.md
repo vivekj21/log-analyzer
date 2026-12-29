@@ -25,7 +25,7 @@ Each observation is one case. Invalid input, missing recordings, timeouts, parti
 |---|---|
 | invalid_runs | Incomplete or unusable runs / all cases. Exposes missing coverage. |
 | classification_correct, original_correct | Exact final and original labels / all cases. Shows the effect of report safeguards. Text mentions do not earn credit. |
-| unsupported_claim | Rejected original diagnoses / diagnoses with a support decision. Tests whether evidence supports the conclusion. Only bad configuration and health have semantic rules. |
+| unsupported_claim | Rejected original diagnoses / diagnoses with a support decision. Tests whether evidence supports the conclusion. Semantic rules cover bad configuration, health and probe diagnoses. Probe checks require a matching event for the selected pod. Readiness requires an unready running pod, and liveness requires kubelet to attribute a restart to the failed probe. |
 | unassessed_claim | Claims with no applicable assessment / original non-abstentions. Shows the support check's blind spots. |
 | fabricated_evidence_proxy, missing_quotes | At least one unmatched quote / reports quoting evidence, and no quotes / original non-abstentions. Separates unverifiable quotations from absent citations. A mismatch can reflect formatting or replay drift. Matching text alone cannot establish causality. |
 | false_healthy, original_false_healthy | Final and original NO_FAULT / cases where health is unwarranted, including insufficient data. Measures false reassurance. |

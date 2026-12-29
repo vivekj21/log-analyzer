@@ -349,6 +349,8 @@ func Build(raw string, in Input) Report {
 	r.applyCheck()
 	if p.Category == llm.CategoryNoFault {
 		r.checkHealth(in, p)
+	} else if p.Category == llm.CategoryReadinessProbeFail || p.Category == llm.CategoryLivenessProbeKill {
+		r.checkProbe(in, p)
 	} else {
 		r.applySupport(in.Outputs, p.Confidence)
 	}
