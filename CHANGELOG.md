@@ -2,6 +2,22 @@
 
 What changed in each release. Newest first. How versions work: [docs/SUPPORT.md](docs/SUPPORT.md).
 
+## 0.5.0
+
+### Diagnostic reliability
+
+- Kubernetes probe diagnoses now require matching pod status and probe events. If the report cannot verify the supporting event, it returns `CANNOT_DETERMINE` with low confidence and clears the advice. A symptom or a namespace-wide observation alone cannot establish the cause.
+- The k3d end-to-end tests wait for the expected fault to appear before checking the diagnosis. This separates slow fault setup from a wrong diagnosis.
+
+### Evaluation transparency
+
+- The explanation checklist now distinguishes assertions from denials and quoted evidence. Cached reports are scored again with the current checklist.
+- [Rescore saved cluster reports offline](accuracy/README.md#rescore-saved-cluster-reports-offline) without a cluster or provider. Compare category and explanation results separately. Keep the original reports, case files and run markers so you can reproduce a score using the recorded evaluator version and file hashes.
+
+### Remaining limitations
+
+Probe evidence can be missing or stale. An inconclusive report does not establish that the workload is healthy. The checklist tests specific claims and cannot establish that an explanation is correct in every respect. Some original reports were unavailable, so the [historical scores](accuracy/RESULTS.md) retain their original methodology. The synthetic example demonstrates a scoring correction and provides no estimate of model improvement.
+
 ## 0.4.0
 
 - The service exposes queue and outcome metrics at [GET /metrics](docs/PRODUCTION.md#monitoring-and-recovery). Release checks now include a vulnerability scan before publication and a hardened container startup test in CI.

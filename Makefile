@@ -2,7 +2,7 @@
 MODEL ?= $(if $(GEMINI_MODEL),$(GEMINI_MODEL),$(shell sed -n 's/.*DefaultModel = "\(.*\)"/\1/p' internal/llm/defaults.go))
 EVAL_OUT ?= /tmp/log-analyzer-eval-offline.json
 IMAGE ?= log-analyzer
-VERSION ?= 0.4.0
+VERSION ?= 0.5.0
 
 .PHONY: check-no-secrets gen-training-cases check-training-cases training-evidence exam2-evidence exam3-evidence calib-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
