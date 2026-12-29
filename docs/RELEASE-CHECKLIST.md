@@ -1,17 +1,17 @@
-# 0.4.0 release checklist
+# 0.5.0 release checklist
 
-Review baseline is e9adbaf. Repeat automated checks on the exact candidate.
-Record results against its SHA in GitHub Actions and the release report.
+The feature baseline is 20d4f74. Record results against the exact candidate
+SHA in GitHub Actions and the release report.
 
-- [x] Local formatting, vet, build, sample-backed unit and race suites and
-  eight recorded attack replays passed on the baseline. Replay cannot measure live model drift.
-- [x] Local reachable Go vulnerability scan and race test of the updated service passed.
-- [x] Reviewed UID 10001, read-only Helm root, writable temporary storage,
-  dropped capabilities, seccomp and no privilege escalation. Default Roles
-  allow reads within selected namespaces. No Secret reads or writes.
-  Review optional ConfigMap access separately. Cluster-wide RBAC widens all
-  namespaced reads. Node reads also need policy consent.
-- [x] Prior 0.3.0 macOS amd64 archive passed SHA-256 and GitHub attestation checks.
+- [ ] Match the Makefile, chart version, appVersion, default image tag and
+  Helm smoke test image to 0.5.0.
+- [ ] Run the [offline rescoring example](../accuracy/README.md#rescore-saved-cluster-reports-offline)
+  twice into separate directories. Compare the JSON and Markdown and check
+  the single synthetic fail-to-pass transition.
+- [ ] Review the [probe and evaluation limitations](../CHANGELOG.md#050).
+- [ ] Confirm UID 10001, read-only root, writable temporary storage, dropped
+  capabilities, seccomp and no privilege escalation. Check namespace scope,
+  optional ConfigMap access and node policy. Verify no Secret reads or writes.
 - [ ] Require green candidate CI including Helm lint, RBAC and masking checks,
   restricted Docker startup, five archive checks, portability, race and replay.
   Require main k3d e2e before tagging.
