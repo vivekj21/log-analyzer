@@ -9,6 +9,7 @@ package serve
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -437,17 +438,20 @@ func (s *Server) handleAlertmanager(w http.ResponseWriter, r *http.Request) {
 		}
 		cr, name, reason, ok := alertRequest(a, s.cfg.Namespaces)
 		if ok {
+			// Distinct alert names can have the same masked display text.
+			// Keep only a digest of the original identity in the dedupe cache.
+			identity := fmt.Sprintf("%x", sha256.Sum256([]byte(cleanText(a.Labels["alertname"], 80))))
 			req, prob := normalize(cr, s.cfg.Namespaces)
 			switch {
 			case prob != nil:
 				ok, reason = false, prob.Message
-			case s.seenRecently(req, name):
+			case s.seenRecently(req, identity):
 				ok, reason = false, fmt.Sprintf("already investigated in the last %s", s.cfg.Dedupe)
 			default:
 				j, err := s.submit(req, s.cfg.Notifier != nil)
 				if err != nil {
 					ok, reason, full = false, "the queue is full", true
-					s.forgetRecent(req, name)
+					s.forgetRecent(req, identity)
 				} else {
 					log.Printf("[Serve] investigation %s accepted from alert %q (namespace %s)", j.id, name, req.Namespace)
 					out.Started = append(out.Started, started{j.id, name, req.Namespace, req.Service})

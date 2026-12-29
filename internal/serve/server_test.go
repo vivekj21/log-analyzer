@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"k8s-log-analyzer/internal/agent"
+	"k8s-log-analyzer/internal/redact"
 	"k8s-log-analyzer/internal/report"
 )
 
@@ -340,4 +341,45 @@ func TestConcurrentSubmitsAreSafe(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestSymptomMaskingIntake(t *testing.T) {
+	rules, err := redact.ParseRules([]byte("regex: CLIENT-[0-9]{6}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	redact.SetExtra(rules)
+	t.Cleanup(func() { redact.SetExtra(nil) })
+	if agent.MaskForTransport("checkout\nCLIENT-123456") != "checkout\n[REDACTED]" {
+		t.Error("multiline layout lost")
+	}
+	const sym = "checkout slow CLIENT-123456 password=syntheticValue owner@example.org"
+	check := func(s string) {
+		if strings.Contains(s, "syntheticValue") || strings.Contains(s, "owner@") || strings.Contains(s, "CLIENT-") || !strings.Contains(s, "checkout slow") {
+			t.Error("unsafe or missing diagnostic text")
+		}
+	}
+	req, problem := normalize(createRequest{Namespace: "shop", Symptom: sym}, nil)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	check(req.Symptom)
+	for _, key := range []string{"summary", "description", "message"} {
+		cr, name, _, ok := alertRequest(alert{Labels: map[string]string{"namespace": "shop", "alertname": "HighLatency owner@example.org"}, Annotations: map[string]string{key: sym + " " + strings.Repeat("x", 228) + " owner@example.org"}}, nil)
+		if !ok || name != "HighLatency [REDACTED]" {
+			t.Error("alert label not masked")
+		}
+		check(cr.Symptom)
+	}
+}
+
+func TestMaskedAlertIdentity(t *testing.T) {
+	ts, _ := start(t, Config{QueueMax: 5}, &fake{})
+	code, body, _ := do(t, "POST", ts.URL+"/v1/alertmanager", `{"alerts":[
+ {"labels":{"namespace":"shop","alertname":"checkout a@example.org"}},
+ {"labels":{"namespace":"shop","alertname":"checkout b@example.org"}},
+ {"labels":{"namespace":"shop","alertname":"checkout a@example.org"}}]}`, nil)
+	if code != 202 || strings.Contains(body, "@example") || len(asMap(t, body)["started"].([]any)) != 2 || !strings.Contains(body, "already investigated") {
+		t.Error("masked alert names must not leak or merge distinct alerts")
+	}
 }

@@ -67,6 +67,12 @@ func main() {
 		return
 	}
 	if *server != "" {
+		if flagsSet()["symptom"] {
+			loadMaskFile(*maskFile)
+		} else if flagsSet()["mask-file"] {
+			fmt.Fprintln(os.Stderr, "With --server, --mask-file applies only to a supplied --symptom. Configure tool output masking on the server.")
+			os.Exit(2)
+		}
 		os.Exit(runClient(clientArgs{server: *server, tokenFile: *tokenFile, output: *output,
 			namespace: *namespace, service: *service, symptom: *symptom, since: *since, timeout: *timeout, set: flagsSet()}))
 	}
@@ -80,8 +86,9 @@ func main() {
 			os.Exit(2)
 		}
 	}
-	gitOn := gitRequested(flagsSet(), *enableGit, *gitRepo)
 	loadMaskFile(*maskFile)
+	*symptom = agent.MaskText(*symptom, agent.MaxSymptom)
+	gitOn := gitRequested(flagsSet(), *enableGit, *gitRepo)
 
 	rs := mf.resolve()
 	apiKey, cfg := rs.APIKey, rs.Cfg
@@ -360,18 +367,19 @@ const maxLogFileBytes = 256 << 20
 // the report is still shown (with the rule-based part and a note), but the caller must exit non-zero.
 // The report is printed first. Saving it to a file or to Git comes after and never stops the tool.
 func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath string, enableGit, createBranch bool, cfg llm.ProviderConfig, opt logModelOptions) (modelFailed bool) {
-	log.Printf("[LogReader] Reading log file: %s", filePath)
+	displayPath := agent.MaskText(filePath, agent.MaxSymptom)
+	log.Printf("[LogReader] Reading log file: %s", displayPath)
 	if fi, statErr := os.Stat(filePath); statErr == nil && fi.Size() > maxLogFileBytes {
 		log.Fatalf("The log file %s is %d MiB, over the %d MiB limit: it would be read into memory whole. "+
 			"Cut it to the part that covers the problem first, for example: tail -c %d %s > part.log",
-			filePath, fi.Size()>>20, maxLogFileBytes>>20, maxLogFileBytes/2, filePath)
+			displayPath, fi.Size()>>20, maxLogFileBytes>>20, maxLogFileBytes/2, displayPath)
 	}
 	content, err := os.ReadFile(filePath)
 	if err != nil {
-		log.Fatalf("Failed to read log file %s: %v", filePath, err)
+		log.Fatalf("Failed to read log file %s: %s", displayPath, agent.MaskText(err.Error(), agent.MaxSymptom))
 	}
 	if strings.TrimSpace(string(content)) == "" {
-		log.Fatalf("The log file %s is empty, so there is nothing to analyze.", filePath)
+		log.Fatalf("The log file %s is empty, so there is nothing to analyze.", displayPath)
 	}
 
 	// Mask secrets and email addresses first: the text below goes to the model service (if a key is set) and into the report.
@@ -467,7 +475,7 @@ func handleDirectLogFile(ctx context.Context, filePath, repoDir, outputPath stri
 			InvestigationID: protocol.GenerateID(),
 			Title:           issue.Title,
 			Severity:        issue.Severity,
-			Symptom:         fmt.Sprintf("Discovered in log file %s", filePath),
+			Symptom:         fmt.Sprintf("Discovered in log file %s", displayPath),
 			RootCause:       issue.RootCause,
 			ErrorSignatures: issue.ErrorSignatures,
 			ReportMarkdown:  reportMarkdown,
