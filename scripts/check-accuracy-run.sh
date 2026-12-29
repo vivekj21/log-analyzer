@@ -29,14 +29,17 @@ NOT=OOM_KILLED mkcase a5 dev true OOM_KILLED                 # the report says O
 printf '#!/bin/bash\nif [ "$1" = config ] && [ "$2" = current-context ]; then echo k3d-x; fi\nif [ "$1" = get ] && [ "$2" = nodes ]; then echo node/k3d-x-server-0; fi\nexit 0\n' > "$T/bin/kubectl"
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/k3d"
 printf '#!/bin/bash\necho k3d-x-server-0\n' > "$T/bin/docker"
+go build -o "$T/rescore" ./accuracy/rescore
+export TEST_SCORER="$T/rescore"
 cat > "$T/bin/go" <<'GO'
 #!/bin/bash
+if [ "${4:-}" = ./accuracy/rescore ]; then cp "$TEST_SCORER" "$3"; exit; fi
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 cat > "$out" <<'A'
 #!/bin/bash
 prov=""; repo=""; dry=0; ns=""; ev=""; all="$*"
 while [ $# -gt 0 ]; do case "$1" in --provider) prov=$2;; --git-repo) repo=$2;; --dry-run) dry=1;; --namespace) ns=$2;; --save-tool-output) ev=$2;; esac; shift; done
-[ $dry = 1 ] && exit 0
+[ $dry = 1 ] && { echo "$prov" >> "$CALLS.preflight"; exit 0; }
 echo "$all" >> "$CALLS"
 if [ -n "$ev" ]; then [ -d "$ev" ] && [ -n "$(ls -A "$ev")" ] && { echo "already has files" >&2; exit 2; }; mkdir -p "$ev"; echo "NAME READY" > "$ev/01-list_pods.txt"; fi
 net="Investigation Failed: [MODEL_ERROR] Post https://x/v1:generateContent: dial tcp: lookup x: no such host"
@@ -50,7 +53,16 @@ case "$prov" in
   flaky)  if [ ! -e "$FLAKY_DIR/$ns" ]; then touch "$FLAKY_DIR/$ns"; echo "$net" >&2; exit 1; fi;;
 esac
 [ "$prov" = nocat ] && { echo "a report without any category" > "$repo/r.md"; exit 0; }
-echo '"OOM_KILLED"' > "$repo/r.md"
+cat > "$repo/r.md" <<REPORT
+# Incident report: OOM_KILLED
+
+## Why
+OOM_KILLED confirmed.
+
+---
+Investigation fake · namespace $ns · 1s · 1 tool calls
+ROOT_CAUSE_CATEGORY: OOM_KILLED
+REPORT
 A
 chmod +x "$out"
 GO
@@ -116,9 +128,13 @@ grep -q "^| a[12] .*⛔" "$T/out7.txt" || fail "with no retries the first call o
 reuse c1 ACC_MODELS="flk|flaky|m|http://x|FAKE_KEY" > "$T/out8.txt" 2>&1 || fail "second reuse run failed"
 grep -q "^| a[12] .*⛔" "$T/out8.txt" && fail "the second run should succeed (the fake only fails once per case)"
 [ "$(grep -c -- '--provider flaky' "$CALLS")" = 2 ] || fail "second run should ask the model once per case"
+: > "$CALLS.preflight"
+for marker in "$T"/cells/*-1; do printf 'NO_FAULT\nclaimed: stale\n' > "$marker"; done
 : > "$CALLS"
 reuse c1 ACC_MODELS="flk|flaky|m|http://x|FAKE_KEY" > "$T/out9.txt" 2>&1 || fail "third reuse run failed"
 [ "$(grep -c -- '--provider' "$CALLS")" = 0 ] || fail "third run asked the model again although every answer was kept"
+[ ! -s "$CALLS.preflight" ] || fail "all-cached run made a preflight call"
+grep -q -- "- flk, a2, run 1: missing: zzz-never-in-the-report" "$T/out9.txt" || fail "cached report was not rescored"
 grep -q "Answers reused from earlier runs of the same code (not asked again): flk 2" "$T/out9.txt" || { grep -n reused "$T/out9.txt"; fail "the scorecard does not say that answers were reused"; }
 : > "$CALLS"; reuse c2 ACC_MODELS="flk|flaky|m|http://x|FAKE_KEY" > "$T/out10.txt" 2>&1 || fail "new commit run failed"
 [ "$(grep -c -- '--provider flaky' "$CALLS")" -ge 2 ] || fail "a new commit must not reuse answers"

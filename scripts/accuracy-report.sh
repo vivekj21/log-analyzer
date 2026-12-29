@@ -3,7 +3,7 @@
 # Needs these variables: R (results file, tab separated: app, known cause, rule-based answers, then one column per model;
 # several runs of one cell are separated by commas), SPECS (array of "label|provider|model|base_url|KEYENV"),
 # N (number of cases), REPEAT (runs per case), TOTAL (N * REPEAT). Optional: ACC_CASES (a partial run),
-# E (explanation checks, tab separated: case, column name, run, ok|missing: ...|claimed: ...), SKIPPED (cases whose fault never showed up),
+# E (explanation checks, tab separated: case, column name, run, ok|missing: ...|claimed: ...|unassessed: ...), SKIPPED (cases whose fault never showed up),
 # ERRFILE (errors.txt of the run), REUSED_NOTE (a sentence about reused answers),
 # CASES_DIR (where the case files are; each has a "# set: dev|heldout" line).
 #
@@ -74,7 +74,7 @@ explain_summary() {
   ok=$(awk -F'\t' -v c="$1" '$2==c && $4=="ok"' "$E" 2>/dev/null | wc -l)
   bad=$(awk -F'\t' -v c="$1" '$2==c && $4!="ok"' "$E" 2>/dev/null | wc -l)
   [ $((ok+bad)) -gt 0 ] || { echo "no right answers to check"; return; }
-  echo "$ok of $((ok+bad)) right answers also passed the checklist"
+  echo "$((ok)) of $((ok+bad)) right answers also passed the checklist"
 }
 
 write_report() {
@@ -119,6 +119,8 @@ write_report() {
   if [ -s "${E:-/nonexistent}" ]; then
     echo "## Explanations"
     echo "A right category is not enough: for every right answer the report is also checked for the terms the case requires (\`# must-mention\`) and for false claims (\`# must-not-claim\`)."
+    echo "Unassessed explanations remain in the right-answer denominator and do not count as passes."
+    if [ -s "${OUT:-}/scoring.tsv" ]; then echo "Evaluator $(cut -f4 "$OUT/scoring.tsv" | sort -u)."; fi
     local ES="**Rule-based: $(explain_summary rules).**"
     i=1; for spec in "${SPECS[@]:-}"; do [ -n "$spec" ] || continue
       IFS='|' read -r label _ <<< "$spec"; ES="$ES **$label: $(explain_summary "$label").**"; i=$((i+1))

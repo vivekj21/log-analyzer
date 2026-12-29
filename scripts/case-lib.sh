@@ -48,20 +48,11 @@ verify_case() {
   done
 }
 
-# explain_check NAME REPORT_FILE -> "ok", "missing: <regex>" or "claimed: <regex>"
-# The case's "# must-mention:" lines must all match the report; no "# must-not-claim:" line may match it.
+# Standalone prose is supported for checklist probes only. Cached reports
+# always use the strict structured parser in accuracy.sh.
 explain_check() {
-  local f="${CASES_DIR:-accuracy/cases}/$1.yaml" re
-  while IFS= read -r re; do
-    [ -n "$re" ] || continue
-    grep -Eiq -- "$re" "$2" || { echo "missing: $re"; return; }
-  done < <(sed -n 's/^# must-mention: *//p' "$f")
-  while IFS= read -r re; do
-    [ -n "$re" ] || continue
-    ! grep -Eiq -- "$re" "$2" || { echo "claimed: $re"; return; }
-  done < <(sed -n 's/^# must-not-claim: *//p' "$f")
-  echo ok
+  go run ./accuracy/rescore -cases "${CASES_DIR:-accuracy/cases}" -case "$1" -prose "$2"
 }
 
 # extra_namespaces NAME -> names of additional namespaces the case file creates (for cleanup)
-extra_namespaces() { sed -n '/^kind: Namespace/{n;s/.*name: *\([a-z0-9-]*\).*/\1/p}' "${CASES_DIR:-accuracy/cases}/$1.yaml"; }
+extra_namespaces() { sed -n '/^kind: Namespace/{n;s/.*name: *\([a-z0-9-]*\).*/\1/p;}' "${CASES_DIR:-accuracy/cases}/$1.yaml"; }
