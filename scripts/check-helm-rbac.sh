@@ -22,10 +22,16 @@ echo "$OUT" | grep -q '"configmaps"' || fail "allowConfigMaps=true should add co
 
 OUT=$(render --set rbac.clusterWide=true)
 echo "$OUT" | grep -q "^kind: ClusterRole$" || fail "clusterWide=true: expected a ClusterRole"
-echo "$OUT" | grep -q '"nodes"'             || fail "clusterWide=true: nodes should be readable"
+echo "$OUT" | grep -qi '"secrets"' && fail "clusterWide=true: secrets must never be readable"
+echo "$OUT" | grep -Eq '"nodes"|--allow-cluster-reads' && fail "clusterWide alone cannot enable node reads"
+if helm template t deploy/helm/log-analyzer --set policy.allowClusterReads=true >/dev/null 2>&1; then fail "node reads require explicit cluster-wide RBAC"; fi
+OUT=$(render --set rbac.clusterWide=true --set policy.allowClusterReads=true)
+echo "$OUT" | grep -q -- '--allow-cluster-reads' || fail "job: explicit permission must reach the analyzer"
+echo "$OUT" | grep -A1 'resources: \["nodes"\]' | grep -q 'verbs: \["get"\]' || fail "node reads need get permission"
 echo "$OUT" | grep -qi '"secrets"' && fail "clusterWide=true: secrets must never be readable"
 
 OUT=$(render --set rbac.create=false)
+echo "$OUT" | grep -q -- '--allow-cluster-reads' && fail "external RBAC cannot opt in to node reads"
 echo "$OUT" | grep -qE "^kind: (Cluster)?Role" && fail "rbac.create=false must not create any role"
 
 OUT=$(render)
@@ -56,6 +62,12 @@ echo "$OUT" | grep -q "^kind: Secret$" && fail "server: with server.tokenSecret 
 echo "$OUT" | grep -q "secretName: mine" || fail "server: server.tokenSecret must be the mounted Secret"
 OUT=$(render $SRV --set rbac.clusterWide=true)
 echo "$OUT" | grep -q "^kind: ClusterRole$" || fail "server: clusterWide=true should give a ClusterRole"
+
+echo "$OUT" | grep -Eq '"nodes"|--allow-cluster-reads' && fail "server: clusterWide alone cannot enable node reads"
+OUT=$(render $SRV --set rbac.clusterWide=true --set policy.allowClusterReads=true)
+echo "$OUT" | grep -q -- '--allow-cluster-reads' || fail "server: explicit permission must reach the analyzer"
+echo "$OUT" | grep -q '"nodes"' || fail "server: missing explicit node permission"
+echo "$OUT" | grep -qi '"secrets"' && fail "server: node permission must not grant secret access"
 
 # Chat address, public address and ratings disk (server mode)
 OUT=$(render $SRV --set 'server.namespaces={shop}' --set server.notifySecret=chat --set server.ratings.enabled=true --set server.publicUrl=https://la.example.com)

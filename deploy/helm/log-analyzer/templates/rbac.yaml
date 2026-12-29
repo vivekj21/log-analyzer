@@ -1,4 +1,7 @@
 {{- if .Values.rbac.create }}
+{{- if and (eq .Values.policy.allowClusterReads true) (not .Values.rbac.clusterWide) }}
+{{- fail "policy.allowClusterReads requires rbac.clusterWide=true with chart-managed RBAC" }}
+{{- end }}
 {{- /* Default: read access only in the namespaces being investigated (one Role each). rbac.clusterWide=true gives one cluster-wide role, which is also what the node tool needs. */}}
 {{- $sa := .Values.serviceAccount.name | default .Release.Name }}
 {{- $name := printf "%s-reader" .Release.Name }}

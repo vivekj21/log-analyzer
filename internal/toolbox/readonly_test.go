@@ -11,7 +11,7 @@ func TestNoWriteToolsRegistered(t *testing.T) {
 		"delete", "apply", "patch", "exec", "edit", "scale",
 		"create", "replace", "drain", "cordon",
 	}
-	tools := NewToolRegistry().AllTools()
+	tools := (PolicyConfig{AllowClusterReads: true, AllowSensitive: true}).Registry().AllTools()
 	if len(tools) == 0 {
 		t.Fatal("no tools registered; test would pass vacuously")
 	}

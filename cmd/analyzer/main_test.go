@@ -601,3 +601,35 @@ func TestSymptomMaskingCLI(t *testing.T) {
 		t.Error("diagnostic information lost")
 	}
 }
+
+// Replay an explicit model request, even though a disabled tool is omitted
+// from live model schemas. Dry-run is downstream of authorization.
+func TestClusterReadOperatorFlag(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.work, "scope")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for file, data := range map[string]string{
+		"round-1.json": `{"function_calls":[{"name":"get_node_conditions","args":{"node":"worker"}}],"has_tool_calls":true}`,
+		"round-2.json": `{"text_response":"Root Cause: unknown.\nConfidence: LOW\nROOT_CAUSE_CATEGORY: CANNOT_DETERMINE"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, enabled := range []bool{false, true} {
+		args := []string{"--namespace", "shop", "--llm", "replay", "--recordings-dir", e.work, "--case-id", "scope", "--dry-run"}
+		if enabled {
+			args = append(args, "--allow-cluster-reads")
+		}
+		r := run(t, e.work, e.home, e.noGit, args...)
+		if r.code != 0 || strings.Contains(r.stderr, "[Executor] Tool=get_node_conditions") != enabled || strings.Contains(r.stderr, "cluster-scoped reads are disabled") == enabled {
+			t.Errorf("enabled=%v exit=%d: %s", enabled, r.code, r.stderr)
+		}
+	}
+	r := run(t, e.work, e.home, e.noGit, "--server", "127.0.0.1:1", "--allow-cluster-reads")
+	if r.code != 2 || !strings.Contains(r.stderr, "--allow-cluster-reads") {
+		t.Error("remote client must not configure server permissions")
+	}
+}

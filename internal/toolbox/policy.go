@@ -8,6 +8,7 @@ package toolbox
 import (
 	"fmt"
 	"log"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -48,6 +49,8 @@ func (r RiskLevel) String() string {
 type PolicyConfig struct {
 	// AllowSensitive permits tools marked Sensitive.  Default false.
 	AllowSensitive bool
+	// AllowClusterReads is an operator permission, never inferred from kubeconfig.
+	AllowClusterReads bool
 	// MaxCallsPerInvestigation caps the total tool invocations per
 	// investigation.  Zero means use the default (12).
 	MaxCallsPerInvestigation int
@@ -68,7 +71,9 @@ func (c PolicyConfig) maxCalls() int {
 
 // InvestigationScope carries the context that policy rules need.
 type InvestigationScope struct {
-	Namespace string // the namespace this investigation is confined to
+	Namespace   string
+	Service     string
+	ServicePods []string // immutable snapshot from a successful scoped list
 }
 
 // ---------------------------------------------------------------------------
@@ -96,6 +101,46 @@ func NewPolicy(registry *ToolRegistry, config PolicyConfig) *Policy {
 	}
 }
 
+func (c PolicyConfig) readDenial(tool *ToolDefinition) string {
+	if tool == nil {
+		return "unknown tool"
+	}
+	switch tool.Scope {
+	case ClusterRead:
+		if !c.AllowClusterReads {
+			return "cluster-scoped reads are disabled"
+		}
+	case NamespaceRead, WorkloadRead:
+	default:
+		return "unclassified read scope"
+	}
+	if tool.Risk == Sensitive && !c.AllowSensitive {
+		return "Sensitive tool access is disabled"
+	}
+	return ""
+}
+
+func (s InvestigationScope) readDenial(tool *ToolDefinition, params map[string]string) string {
+	if s.Namespace == "" {
+		return "missing investigation scope"
+	}
+	if tool.Scope == ClusterRead {
+		if _, ok := params["namespace"]; ok {
+			return "cluster-scoped tools cannot take a namespace"
+		}
+		return ""
+	}
+	if ns := params["namespace"]; ns != s.Namespace {
+		return fmt.Sprintf("namespace %q is outside the investigation scope %q", ns, s.Namespace)
+	}
+	if tool.Scope == WorkloadRead && s.Service != "" {
+		if pod := params["pod"]; pod == "" || !slices.Contains(s.ServicePods, pod) {
+			return "pod is outside the selected service workload"
+		}
+	}
+	return ""
+}
+
 // Check validates a tool call against the policy rules.  On success it
 // returns ("", nil).  On rejection it returns a human-readable denial string
 // suitable for sending back to the model as the tool result, and a non-nil
@@ -112,21 +157,13 @@ func (p *Policy) Check(investigationID string, scope InvestigationScope, toolNam
 	}
 
 	// ------------------------------------------------------------------
-	// Rule 1: namespace confinement
-	// ------------------------------------------------------------------
-	if ns, ok := params["namespace"]; ok {
-		if ns != scope.Namespace {
-			reason := fmt.Sprintf("namespace %q is outside the investigation scope %q", ns, scope.Namespace)
-			return p.deny(investigationID, toolName, reason), fmt.Errorf("policy: %s", reason)
-		}
-	}
-
-	// ------------------------------------------------------------------
-	// Rule 2: sensitivity gate
-	// ------------------------------------------------------------------
+	// Apply static permissions before investigation-specific constraints.
 	tool := p.registry.Lookup(toolName)
-	if tool != nil && tool.Risk == Sensitive && !p.config.AllowSensitive {
-		reason := fmt.Sprintf("tool %q is classified Sensitive and AllowSensitive is false", toolName)
+	reason := p.config.readDenial(tool)
+	if reason == "" {
+		reason = scope.readDenial(tool, params)
+	}
+	if reason != "" {
 		return p.deny(investigationID, toolName, reason), fmt.Errorf("policy: %s", reason)
 	}
 

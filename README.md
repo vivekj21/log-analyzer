@@ -143,7 +143,7 @@ sequenceDiagram
     AI->>AI: Conclude the root cause
 ```
 
-- **It chooses its own next step.** The AI picks which of 10 read-only tools to call, reads what comes back, and asks for more until it can name the cause (multi-turn function calling).
+- **It chooses its own next step.** The AI picks from the [permitted read-only tools](docs/SECURITY.md#kubernetes-read-permissions), reads what comes back, and asks for more until it can name the cause (multi-turn function calling).
 - **Four agents, one loop.** Producer, Fetcher, Analyzer and GitOps Scribe pass typed messages, and a state machine keeps the investigation in order.
 - **Autonomy with a leash.** Caps on tool calls (12), follow-up rounds (10), tokens and model calls, plus a circuit breaker after repeated failures.
 - **Guardrails in code, not hopes.** Every request passes a policy check before it runs: right namespace only, no ConfigMap reading by default, no repeated calls.

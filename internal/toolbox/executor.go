@@ -48,6 +48,12 @@ func NewSandboxedExecutor(registry *ToolRegistry, timeout time.Duration, dryRun 
 func (e *SandboxedExecutor) Execute(ctx context.Context, toolName string, params map[string]string) (*ExecutionResult, error) {
 	start := time.Now()
 
+	// Check static permissions even if a caller bypasses the fetcher.
+	// ValidateAndBuild also serves offline schema checks and never runs a command.
+	if reason := e.registry.config.readDenial(e.registry.Lookup(toolName)); reason != "" {
+		err := fmt.Errorf("DENIED: %s", reason)
+		return &ExecutionResult{Error: err.Error(), ExitCode: -1, Duration: time.Since(start)}, err
+	}
 	// 1. Validate against allowlist and build safe command
 	binary, args, err := e.registry.ValidateAndBuild(toolName, params)
 	if err != nil {

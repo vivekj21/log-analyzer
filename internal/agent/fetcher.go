@@ -2,12 +2,12 @@ package agent
 
 import (
 	"context"
-	"k8s-log-analyzer/internal/ttlmap"
 	"log"
 
 	"k8s-log-analyzer/internal/protocol"
 	"k8s-log-analyzer/internal/redact"
 	"k8s-log-analyzer/internal/toolbox"
+	"k8s-log-analyzer/internal/ttlmap"
 )
 
 type FetcherAgent struct {
@@ -21,6 +21,9 @@ type FetcherAgent struct {
 }
 
 func NewFetcherAgent(bus *protocol.AgentBus, executor toolbox.ToolExecutor, policy *toolbox.Policy) *FetcherAgent {
+	if policy == nil {
+		policy = toolbox.NewPolicy(toolbox.NewToolRegistry(), toolbox.PolicyConfig{})
+	}
 	return &FetcherAgent{
 		bus:            bus,
 		executor:       executor,
@@ -69,21 +72,19 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 
 	// --- Policy check (before any execution) ---
 	scope, _ := f.investigations.Get(msg.InvestigationID)
-	if f.policy != nil {
-		if denial, err := f.policy.Check(msg.InvestigationID, scope, payload.ToolName, payload.Parameters); err != nil {
-			// Return the denial as the tool result so the model can adapt.
-			f.bus.ProducerCh <- protocol.NewMessage(
-				protocol.MsgFetchResponse,
-				msg.InvestigationID, "fetcher", "producer",
-				protocol.FetchResponsePayload{
-					InvocationID: msg.ID,
-					ToolName:     payload.ToolName,
-					Output:       denial,
-					ExitCode:     -1,
-				},
-			)
-			return
-		}
+	if denial, err := f.policy.Check(msg.InvestigationID, scope, payload.ToolName, payload.Parameters); err != nil {
+		// Return the denial as the tool result so the model can adapt.
+		f.bus.ProducerCh <- protocol.NewMessage(
+			protocol.MsgFetchResponse,
+			msg.InvestigationID, "fetcher", "producer",
+			protocol.FetchResponsePayload{
+				InvocationID: msg.ID,
+				ToolName:     payload.ToolName,
+				Output:       denial,
+				ExitCode:     -1,
+			},
+		)
+		return
 	}
 
 	result, err := f.executor.Execute(ctx, payload.ToolName, payload.Parameters)

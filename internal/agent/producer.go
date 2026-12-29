@@ -99,7 +99,7 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 	// policy engine can enforce namespace confinement.
 	if p.fetcher != nil {
 		p.fetcher.RegisterInvestigation(inv.ID, toolbox.InvestigationScope{
-			Namespace: payload.Namespace,
+			Namespace: payload.Namespace, Service: payload.Service,
 		})
 	}
 
@@ -180,6 +180,11 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 	case protocol.PhaseListPods:
 		names := podNamesFrom(payload.Output)
 		inv.SetPodNames(names)
+		if p.fetcher != nil && workloadDiscoveryAllowed(inv, payload) {
+			p.fetcher.RegisterInvestigation(inv.ID, toolbox.InvestigationScope{
+				Namespace: inv.Namespace, Service: inv.Service, ServicePods: names,
+			})
+		}
 		inv.AddScopeNote(podScopeNote(inv.Selector(), names, payload))
 		inv.SetPhase(protocol.PhaseContextGathering)
 		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{

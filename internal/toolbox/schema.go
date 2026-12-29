@@ -27,7 +27,17 @@ type ParameterDef struct {
 	MaxLength     int
 }
 
+// ReadScope is independent of sensitivity. Unclassified tools are denied.
+type ReadScope uint8
+
+const (
+	NamespaceRead ReadScope = iota + 1
+	WorkloadRead            // named pod access, constrained when investigating a Service
+	ClusterRead
+)
+
 type ToolDefinition struct {
+	Scope                 ReadScope
 	Name                  string
 	Description           string
 	Parameters            []ParameterDef
@@ -64,11 +74,18 @@ func containsShellMetachars(s string) bool {
 }
 
 type ToolRegistry struct {
-	tools map[string]*ToolDefinition
+	config PolicyConfig
+	tools  map[string]*ToolDefinition
 }
 
 func NewToolRegistry() *ToolRegistry {
-	r := &ToolRegistry{tools: make(map[string]*ToolDefinition)}
+	return PolicyConfig{}.Registry()
+}
+
+// Registry applies the same static permissions to model discovery and
+// sandbox execution. Lookup retains metadata for explicit policy denials.
+func (c PolicyConfig) Registry() *ToolRegistry {
+	r := &ToolRegistry{config: c, tools: make(map[string]*ToolDefinition)}
 	r.registerAllTools()
 	return r
 }
@@ -80,7 +97,9 @@ func (r *ToolRegistry) Lookup(name string) *ToolDefinition {
 func (r *ToolRegistry) AllTools() []*ToolDefinition {
 	out := make([]*ToolDefinition, 0, len(r.tools))
 	for _, t := range r.tools {
-		out = append(out, t)
+		if r.config.readDenial(t) == "" {
+			out = append(out, t)
+		}
 	}
 	return out
 }
@@ -149,6 +168,7 @@ func validateParams(tool *ToolDefinition, params map[string]string) error {
 
 func (r *ToolRegistry) registerAllTools() {
 	r.tools["get_pod_logs"] = &ToolDefinition{
+		Scope:       WorkloadRead,
 		Name:        "get_pod_logs",
 		Description: "Fetch stdout/stderr logs from a specific pod.",
 		Parameters: []ParameterDef{
@@ -178,6 +198,7 @@ func (r *ToolRegistry) registerAllTools() {
 	}
 
 	r.tools["list_pods"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "list_pods",
 		Description: "List all pods in a namespace showing status, restarts, and nodes.",
 		Parameters: []ParameterDef{
@@ -193,7 +214,10 @@ func (r *ToolRegistry) registerAllTools() {
 		},
 	}
 
+	// Use TYPE/NAME for descriptions. TYPE NAME can fall back to a prefix
+	// search if the selected object disappears after discovery.
 	r.tools["describe_pod"] = &ToolDefinition{
+		Scope:       WorkloadRead,
 		Name:        "describe_pod",
 		Description: "Get the full description of a pod including events, limits, and container states.",
 		Parameters: []ParameterDef{
@@ -201,11 +225,12 @@ func (r *ToolRegistry) registerAllTools() {
 			{Name: "pod", Type: ParamString, Description: "Pod name", Required: true, Pattern: k8sNamePattern, MaxLength: 253},
 		},
 		CommandBuilder: func(params map[string]string) (string, []string, error) {
-			return "kubectl", []string{"describe", "pod", params["pod"], "-n", params["namespace"]}, nil
+			return "kubectl", []string{"describe", "pod/" + params["pod"], "-n", params["namespace"]}, nil
 		},
 	}
 
 	r.tools["get_events"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "get_events",
 		Description: "Get Kubernetes events in a namespace sorted by time.",
 		Parameters: []ParameterDef{
@@ -222,6 +247,7 @@ func (r *ToolRegistry) registerAllTools() {
 	}
 
 	r.tools["get_deployment"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "get_deployment",
 		Description: "Get a Deployment spec including replicas and rollout conditions.",
 		Parameters: []ParameterDef{
@@ -234,6 +260,7 @@ func (r *ToolRegistry) registerAllTools() {
 	}
 
 	r.tools["get_service_endpoints"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "get_service_endpoints",
 		Description: "Describe a Service and its endpoints.",
 		Parameters: []ParameterDef{
@@ -241,22 +268,24 @@ func (r *ToolRegistry) registerAllTools() {
 			{Name: "service", Type: ParamString, Description: "Service name", Required: true, Pattern: k8sNamePattern, MaxLength: 253},
 		},
 		CommandBuilder: func(params map[string]string) (string, []string, error) {
-			return "kubectl", []string{"describe", "service", params["service"], "-n", params["namespace"]}, nil
+			return "kubectl", []string{"describe", "service/" + params["service"], "-n", params["namespace"]}, nil
 		},
 	}
 
 	r.tools["get_node_conditions"] = &ToolDefinition{
+		Scope:       ClusterRead,
 		Name:        "get_node_conditions",
 		Description: "Describe a node to check resource pressure conditions and taints.",
 		Parameters: []ParameterDef{
 			{Name: "node", Type: ParamString, Description: "Node name", Required: true, Pattern: k8sNamePattern, MaxLength: 253},
 		},
 		CommandBuilder: func(params map[string]string) (string, []string, error) {
-			return "kubectl", []string{"describe", "node", params["node"]}, nil
+			return "kubectl", []string{"describe", "node/" + params["node"]}, nil
 		},
 	}
 
 	r.tools["get_resource_usage"] = &ToolDefinition{
+		Scope:       WorkloadRead,
 		Name:        "get_resource_usage",
 		Description: "Get CPU/memory usage metrics for pods.",
 		Parameters: []ParameterDef{
@@ -272,6 +301,7 @@ func (r *ToolRegistry) registerAllTools() {
 	}
 
 	r.tools["get_configmap"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "get_configmap",
 		Description: "Retrieve a ConfigMap data specification.",
 		Risk:        Sensitive,
@@ -285,6 +315,7 @@ func (r *ToolRegistry) registerAllTools() {
 	}
 
 	r.tools["get_hpa_status"] = &ToolDefinition{
+		Scope:       NamespaceRead,
 		Name:        "get_hpa_status",
 		Description: "Get HorizontalPodAutoscaler scaling metrics and status.",
 		Parameters: []ParameterDef{

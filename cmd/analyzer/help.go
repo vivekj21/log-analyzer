@@ -25,6 +25,7 @@ EXAMPLES
 
 WHAT TO ANALYZE
   --log-file FILE      a raw log file to analyze
+  --allow-cluster-reads  permit node descriptions, which can include other namespaces (off by default)
   --namespace NAME     Kubernetes namespace to investigate (default: default)
   --service NAME       the service or workload to look at (optional)
   --symptom TEXT       what you are seeing, in your own words

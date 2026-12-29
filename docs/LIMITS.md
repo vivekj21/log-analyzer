@@ -23,7 +23,7 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **It suggests fixes and never applies them.** This is by design.
 - **Not yet run on a production cluster.** The Helm chart and the Docker image passed tests on a local k3d cluster, with the rule-based model and with live Gemini.
 
-- **`--service` finds pods through the Service's selector.** If no Service has that name, it guesses the label `app=<name>`, and the report says so. A workload that has no Service, or labels it differently, may show no pods: the report says how many matched, including none.
+- **`--service` finds pods through the Service's selector.** If no Service has that name, it guesses the label `app=<name>`, and the report says so. A workload labelled differently may show no pods. The [pod read policy](SECURITY.md#kubernetes-read-permissions) accepts this fallback only for an explicit Kubernetes NotFound response. Unknown or localized errors can leave the investigation without pod logs.
 - **The rule-based model reads one pod, the newest 1000 log lines.** It can miss an earlier error or a second failing pod. The report says which pod and how many lines were read.
 
 ## Chat and ratings

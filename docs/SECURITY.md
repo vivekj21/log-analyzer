@@ -31,6 +31,33 @@ commands in reports, trigger deletes, force a wrong answer ("NO_FAULT").
 8. **Storage:** incident files go to a directory outside this repo by default.
 9. **Credentials:** the API key is read from a file when possible (the Helm chart mounts it read-only, mode 0440). A broken key file stops the program instead of falling back. The key is never logged and is not passed to `kubectl`. See docs/CONFIG.md.
 
+## Kubernetes read permissions
+
+The operator controls read permissions. A kubeconfig with administrator privileges does
+not enable a disabled tool. The model sees only enabled tools. Explicit requests from a
+model or replay still pass through the fetch policy. The sandbox checks static permissions
+again before constructing a command. Missing investigation scope and unclassified tools
+are denied.
+
+| Read | Default behavior |
+|---|---|
+| Namespace | Require the investigation namespace, including for lists, events and dependency lookups. |
+| Cluster | Deny `get_node_conditions`. Only the operator running the CLI or starting `serve` can pass `--allow-cluster-reads`. |
+| Sensitive configuration | Deny `get_configmap` independently of node access. The internal `AllowSensitive` setting defaults to false. |
+| Pod logs, descriptions and metrics | Require the investigation namespace. With `--service`, also require an exact pod name from the initial filtered workload list. Unqualified metrics requests are denied in this mode. |
+
+A complete, successful pod list can authorize workload reads after discovery of the named
+Service's selector. If Kubernetes explicitly reports that Service missing, the documented
+`app=<name>` workload convention applies. A failed or truncated list, forbidden Service
+lookup or missing selector cannot grant pod access. Later model-requested lists cannot
+expand the set. Membership is a snapshot of names and labels. Names can be reused.
+
+The Service option still allows namespace context such as pod listings, events, deployment
+metadata and dependency lookups. Use separate namespaces and least-privilege credentials
+for tenant isolation. Node descriptions can expose pods and events from other namespaces.
+On a shared server, enabling node reads affects every investigation, even when
+`--namespaces` limits which namespaces clients can select. See [Helm permissions](HELM.md#read-permissions).
+
 ## Known residual risks
 - Delimiters are a strong hint, not a hard wall. A model can still be misled
   into a **wrong conclusion** even when it calls no forbidden tool.
@@ -98,6 +125,4 @@ the notes where the report warns about an attack.
 
 Found while building the set, and fixed: the model was told to describe hidden instructions under "Possible
 prompt injection", but the report builder did not know that section, so the warning was merged into another
-section or lost. It is now shown as a short note with links and addresses removed. Also worth knowing: a
-request for a tool that does not exist passes the policy and is refused by the executor's allowlist; it
-counts as one of the 12 calls.
+section or lost. It is now shown as a short note with links and addresses removed. Unknown tools are rejected by policy before execution and do not consume the execution budget.

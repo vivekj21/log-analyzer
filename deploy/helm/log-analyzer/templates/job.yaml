@@ -46,6 +46,9 @@ spec:
             - {{ printf "--since=%s" .Values.investigation.since | quote }}
             - {{ printf "--timeout=%s" .Values.investigation.timeout | quote }}
             - {{ printf "--llm=%s" .Values.llm.mode | quote }}
+            {{- if eq .Values.policy.allowClusterReads true }}
+            - "--allow-cluster-reads"
+            {{- end }}
             - "--git-repo=/data/incidents"
             {{- if .Values.investigation.dryRun }}
             - "--dry-run"

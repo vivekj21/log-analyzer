@@ -29,7 +29,21 @@ log-analyzer --server 127.0.0.1:8080 --token-file token --namespace shop
 
 The chart makes a random token (a Secret, mounted as a file) and keeps it when you upgrade. To use your own, create a Secret with the key `token` and set `server.tokenSecret`. The service uses the same read-only account as the Job, with one Role in each listed namespace. It speaks plain http: putting TLS in front of it is your ingress's job. Reports are kept in memory for one hour and are lost when the pod restarts. Model settings (`llm.*`) are the same as for the Job. Chat and ratings are `server.notifySecret`, `server.publicUrl` and `server.ratings.enabled` (see [docs/CHATOPS.md](CHATOPS.md) and [docs/RATINGS.md](RATINGS.md)). See [docs/API.md](API.md) for the calls.
 
-The chart grants read-only access to the investigated namespace only (`investigation.namespace`, which must already exist), and no ConfigMap access by default. Set `rbac.clusterWide=true` to allow reading every namespace; the node tool (`get_node_conditions`) needs that.
+## Read permissions
+
+By default the Job reads only `investigation.namespace` and the server reads only
+`server.namespaces`. Those namespaces must exist. ConfigMap access is off by default.
+
+**Upgrade note.** Setting `rbac.clusterWide=true` permits namespaced reads across the
+cluster. It no longer grants node access. To allow node descriptions with chart-managed
+RBAC, explicitly set both `rbac.clusterWide=true` and `policy.allowClusterReads=true`.
+This adds `get` on nodes and passes `--allow-cluster-reads` to the Job or server.
+The description can include workloads from other namespaces. Keep this disabled when
+serving clients that should only see their own namespace.
+
+With `rbac.create=false`, manage Kubernetes permissions separately. The analyzer still
+requires `policy.allowClusterReads=true` for node access. Neither setting enables the
+sensitive ConfigMap tool.
 
 **Try it free on a throwaway local cluster** (needs Docker and k3d; no API key, it uses the built-in rule-based model via `--llm heuristic`):
 
