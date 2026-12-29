@@ -70,7 +70,8 @@ fi
 REPEAT="${ACC_REPEAT:-1}"; case "$REPEAT" in ''|*[!0-9]*|0) echo "ACC_REPEAT must be a whole number, 1 or more"; exit 1;; esac
 # Logs go to a permanent folder (not /tmp, which Ubuntu empties on reboot), so a failed run can still be read days later.
 LOGROOT="${ACC_LOGS_DIR:-$HOME/log-analyzer-accuracy-logs}"
-OUT="$LOGROOT/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT" || exit 1
+mkdir -p "$LOGROOT" || exit 1
+OUT=$(mktemp -d "$LOGROOT/$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 1
 : > "$OUT/errors.txt"; : > "$OUT/reused.txt"
 # Answers are kept per version of the Go code so a partial run is not wasted. ACC_FORCE_CODE is only for the tests of this script.
 CELLS="${ACC_CELLS_DIR:-$LOGROOT/cells}"; REUSE=0; CODEKEY=""
@@ -81,7 +82,25 @@ if [ "${ACC_REUSE:-1}" = 1 ] && [ "$VALIDATE_ONLY" != 1 ]; then
   else echo "== note: the Go code has uncommitted changes (or this is not a git checkout), so earlier answers are not reused and these are not kept"; fi
   [ "$REUSE" = 1 ] && mkdir -p "$CELLS"
 fi
-cell_key() { printf '%s' "$CODEKEY/$(sha1sum < "$CASES_DIR/$1.yaml" | cut -c1-12)/$2" | sha1sum | cut -c1-20; }
+REVISION=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+# Keep legacy keys readable. New keys exclude checklist-only changes.
+cell_path() {
+  local sum key path
+  for sum in "$(sha1sum < "$CASES_DIR/$1.yaml" | cut -c1-12)" "$(sed '/^# must-mention:/d; /^# must-not-claim:/d' "$CASES_DIR/$1.yaml" | sha1sum | cut -c1-12)"; do
+    key=$(printf '%s' "$CODEKEY/$sum/$2" | sha1sum | cut -c1-20)
+    path="$CELLS/$key-$3"
+    if [ -e "$path" ] || [ -e "$path.md" ]; then break; fi
+  done
+  echo "$path"
+}
+cached() { [ -n "$1" ] && { [ -e "$1" ] || [ -e "$1.md" ]; }; }
+all_cached() {
+  local c n
+  [ "$REUSE" = 1 ] || return 1
+  for c in $CASES; do for ((n=1;n<=REPEAT;n++)); do
+    cached "$(cell_path "$c" "$1" "$n")" || return 1
+  done; done
+}
 # The line that says why a run failed: the last line of its log, ignoring the normal "Agent shutting down" lines that follow
 # every failure (earlier lines are the investigation, which may mention quotas or timeouts)
 fail_line() { grep -v '^[[:space:]]*$' "$1" | grep -vi 'shutting down' | tail -1; }
@@ -97,6 +116,8 @@ failure_class() {
 if [ "$VALIDATE_ONLY" = 1 ]; then SPECS=(); LABELS=(); else
 echo "== building analyzer"; go build -o "$OUT/analyzer" ./cmd/analyzer || exit 1
 
+go build -o "$OUT/rescore" ./accuracy/rescore || exit 1
+
 # Try each model service once, cheaply (one short log line, no cluster), before the long run: a wrong key or model name should cost seconds, not 15 minutes.
 printf '%s\n' "2026-01-01T00:00:00Z ERROR connection refused: db:5432" > "$OUT/preflight-input.log"
 GOOD_LABELS=(); GOOD_SPECS=()
@@ -104,6 +125,9 @@ for spec in "${SPECS[@]:-}"; do
   [ -n "$spec" ] || continue
   IFS='|' read -r label prov model base keyenv <<< "$spec"
   args=(--provider "$prov"); [ -n "$model" ] && args+=(--model "$model"); [ -n "$base" ] && args+=(--base-url "$base")
+  if all_cached "$label|$prov|$model|$base"; then
+    GOOD_LABELS+=("$label"); GOOD_SPECS+=("$spec"); continue
+  fi
   echo "== test call to $label"
   if LLM_API_KEY="${!keyenv}" "$OUT/analyzer" "${args[@]}" --log-file "$OUT/preflight-input.log" --dry-run --git-repo "$(mktemp -d)" --timeout 90s >"$OUT/preflight-$label.log" 2>&1; then
     GOOD_LABELS+=("$label"); GOOD_SPECS+=("$spec")
@@ -124,7 +148,7 @@ if [ "$VALIDATE_ONLY" != 1 ] && [ -n "${SPECS[*]:-}" ]; then
     IFS='|' read -r label prov model base keyenv <<< "$spec"
     todo=0; kept=0
     for c in $CASES; do for ((RUN=1; RUN<=REPEAT; RUN++)); do
-      if [ "$REUSE" = 1 ] && [ -s "$CELLS/$(cell_key "$c" "$label|$prov|$model|$base")-$RUN" ]; then kept=$((kept+1)); else todo=$((todo+1)); fi
+      if [ "$REUSE" = 1 ] && cached "$(cell_path "$c" "$label|$prov|$model|$base" "$RUN")"; then kept=$((kept+1)); else todo=$((todo+1)); fi
     done; done
     med=""; [ -s "$LOGROOT/timings.tsv" ] && med=$(awk -F'\t' -v l="$label" '$1==l {print $2}' "$LOGROOT/timings.tsv" | sort -n | awk '{a[NR]=$1} END{if(NR) print a[int((NR+1)/2)]}')
     if [ "$todo" = 0 ]; then echo "== plan: $label: nothing to ask, all $kept answers are kept"
@@ -204,20 +228,48 @@ fi
 CASES="$VALID"; [ -n "$SKIPPED" ] && ACC_CASES="$CASES"
 [ -n "$CASES" ] || { echo "no case showed its fault: nothing to score"; exit 1; }
 
-# the category the report committed to Git (first 20 lines hold it), or ERROR / NONE
+# Publish complete files without replacing an existing artifact. The
+# Markdown is independently reusable even if marker publication failed.
+publish_cell() {
+  local tmp
+  tmp=$(mktemp "$CELLS/.pending.XXXXXX") || return 1
+  cat > "$tmp" && ln "$tmp" "$1"
+  local rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+score_answer() {
+  local cat verdict version hash
+  IFS=$'\t' read -r cat verdict version hash < <("$OUT/rescore" -case "$c" -cases "$CASES_DIR" -report "$1")
+  if [ -z "$cat" ] || [ "$cat" = NONE ]; then
+    echo "$c $col run $RUN: ${verdict:-evaluation failed}" >> "$OUT/errors.txt"
+    echo NONE; return
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$col" "$RUN" "$version" "$hash" "$2" >> "$OUT/scoring.tsv"
+  if [ "$cat" = "$TRUTH" ]; then
+    printf '%s\t%s\t%s\t%s\n' "$c" "$col" "$RUN" "$verdict" >> "$OUT/explain.tsv"
+  else verdict=-; fi
+  if [ "$2" = fresh ] && [ -n "${CELL:-}" ]; then
+    if ! publish_cell "$CELL.md" < "$1" || ! printf '%s\n' "$cat" "$verdict" "$c" "$col|$prov|$model" "$RUN" "$REVISION" "$version" "$hash" | publish_cell "$CELL"; then
+      echo "$c $col run $RUN: cache publication failed" >> "$OUT/errors.txt"
+    fi
+  fi
+  echo "$cat"
+}
+
 answer() { # $1=case $2=column name  rest = analyzer arguments; the key (if any) is in LLM_API_KEY; CELL (if set) is where the answer is kept
-  local repo f cat ex tries t0 c=$1 col=$2 svc svcargs=() evargs=() attempt=0 class waits=(${ACC_RETRY_WAITS-20 60}); shift 2
-  if [ -n "${CELL:-}" ] && [ -s "$CELL" ]; then   # asked before at this commit: reuse
-    cat=$(sed -n 1p "$CELL"); ex=$(sed -n 2p "$CELL")
-    [ "$ex" = "-" ] || printf '%s\t%s\t%s\t%s\n' "$c" "$col" "$RUN" "$ex" >> "$OUT/explain.tsv"
-    echo "$col" >> "$OUT/reused.txt"; echo "$cat"; return
+  local repo f tries t0 c=$1 col=$2 svc svcargs=() evargs=() attempt=0 class waits=(${ACC_RETRY_WAITS-20 60}); shift 2
+  if cached "${CELL:-}"; then
+    echo "$col" >> "$OUT/reused.txt"
+    score_answer "$CELL.md" reused
+    return
   fi
   t0=$(date +%s)
   svc=$(case_meta "$c" service); svc="${svc:-$c}"; [ "$svc" = "-" ] || svcargs=(--service "$svc")
   while :; do
     repo=$(mktemp -d)
     evargs=(); if [ -n "${EVD:-}" ]; then rm -rf "$EVD"; evargs=(--save-tool-output "$EVD"); fi
-    if "$OUT/analyzer" "$@" --namespace "la-acc-$c" "${svcargs[@]}" "${evargs[@]}" --symptom "$SYMPTOM" \
+    if "$OUT/analyzer" "$@" --namespace "la-acc-$c" ${svcargs[@]+"${svcargs[@]}"} ${evargs[@]+"${evargs[@]}"} --symptom "$SYMPTOM" \
          --since 30m --git-repo "$repo" --timeout "${ACC_TIMEOUT:-4m}" >"$OUT/$c-$col-$RUN.log" 2>&1; then break; fi
     class=$(failure_class "$OUT/$c-$col-$RUN.log")
     if [ "$class" = network ] && [ "$attempt" -lt "${#waits[@]}" ]; then sleep "${waits[$attempt]}"; attempt=$((attempt+1)); continue; fi
@@ -227,20 +279,13 @@ answer() { # $1=case $2=column name  rest = analyzer arguments; the key (if any)
   done
   f=$(find "$repo" -name '*.md' | head -1)
   [ -n "$f" ] || { echo other > "$OUT/$c-$col-$RUN.class"; echo NONE; return; }
-  cat=$(sed -n 1,20p "$f" | grep -oE "\"($CATRE)\"" | head -1 | tr -d '"')
-  ex=-
-  if [ "$cat" = "$TRUTH" ]; then ex=$(explain_check "$c" "$f"); printf '%s\t%s\t%s\t%s\n' "$c" "$col" "$RUN" "$ex" >> "$OUT/explain.tsv"; fi
-  if [ -n "${CELL:-}" ] && [ -n "$cat" ]; then mkdir -p "$(dirname "$CELL")"; printf '%s\n%s\n' "$cat" "$ex" > "$CELL"; cp "$f" "$CELL.md"; fi
+  score_answer "$f" fresh
   [ "$col" = rules ] || printf '%s\t%s\n' "$col" "$(( $(date +%s) - t0 ))" >> "$OUT/times.tsv"
-  echo "${cat:-NONE}"
 }
 
-# the categories come from the Go code, so there is one list only
-CATRE=$(grep -oE 'Category[A-Za-z]+ += "[A-Z_]+"' internal/llm/model.go | grep -oE '"[A-Z_]+"' | tr -d '"' | paste -sd'|')
-[ -n "$CATRE" ] || { echo "cannot read the categories from internal/llm/model.go"; exit 1; }
 R="$OUT/results.tsv"; E="$OUT/explain.tsv"; : > "$R"; : > "$E"; : > "$OUT/times.tsv"
 rm -rf "$OUT/rows" "$OUT/fails"; mkdir -p "$OUT/rows" "$OUT/fails"   # a fresh start: counts and rows never carry over from another run
-N=$(echo $CASES | wc -w)
+N=$(echo $CASES | awk '{print NF}')
 
 # Consecutive failures per model, kept in files so cases that run at the same time share one count.
 locked() { local l=$1; shift; if command -v flock >/dev/null 2>&1; then ( flock 9; "$@" ) 9>"$OUT/fails/$l.lock"; else "$@"; fi; }
@@ -268,12 +313,12 @@ run_case() { # $1 = case, $2 = row file name (keeps the table in case order when
       [ -n "$spec" ] || continue
       IFS='|' read -r label prov model base keyenv <<< "$spec"
       args=(--provider "$prov"); [ -n "$model" ] && args+=(--model "$model"); [ -n "$base" ] && args+=(--base-url "$base")
-      CELL=""; [ "$REUSE" = 1 ] && CELL="$CELLS/$(cell_key "$c" "$label|$prov|$model|$base")-$RUN"
+      CELL=""; [ "$REUSE" = 1 ] && CELL="$(cell_path "$c" "$label|$prov|$model|$base" "$RUN")"
       thr=$(trip_at "$label")
-      if [ "$(fail_count "$label")" -ge "$thr" ]; then
+      if ! cached "$CELL" && [ "$(fail_count "$label")" -ge "$thr" ]; then
         A=ERROR; echo "$c $label run $RUN: skipped ($thr failures in a row; last reason: $(fail_class "$label"))" >> "$OUT/errors.txt"
       else
-        kept=0; [ -n "$CELL" ] && [ -s "$CELL" ] && kept=1
+        kept=0; cached "$CELL" && kept=1
         A=$(CELL="$CELL" LLM_API_KEY="${!keyenv}" answer "$c" "$label" "${args[@]}")
         case "$A" in
           ERROR|NONE) note_result "$label" fail "$(cat "$OUT/$c-$label-$RUN.class" 2>/dev/null)";;
