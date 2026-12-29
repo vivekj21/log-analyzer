@@ -59,12 +59,12 @@ func (a *AnalyzerAgent) Run(ctx context.Context) {
 	}
 }
 
-func (a *AnalyzerAgent) sendError(invID, code, message string) {
-	a.bus.ProducerCh <- protocol.NewMessage(
+func (a *AnalyzerAgent) sendError(ctx context.Context, invID, code, message string) {
+	sendMessage(ctx, a.bus.ProducerCh, protocol.NewMessage(
 		protocol.MsgError,
 		invID, "analyzer", "producer",
 		protocol.ErrorPayload{Code: code, Message: message},
-	)
+	))
 }
 
 func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message) {
@@ -88,7 +88,7 @@ func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message)
 
 	token, err := a.tokenFor(msg.InvestigationID)
 	if err != nil {
-		a.sendError(msg.InvestigationID, "TOKEN_ERROR", err.Error())
+		a.sendError(ctx, msg.InvestigationID, "TOKEN_ERROR", err.Error())
 		return
 	}
 
@@ -104,7 +104,7 @@ func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message)
 		return // stopped while the model was working; nobody is waiting for the answer
 	}
 	if err != nil {
-		a.sendError(msg.InvestigationID, "MODEL_ERROR", err.Error())
+		a.sendError(ctx, msg.InvestigationID, "MODEL_ERROR", err.Error())
 		return
 	}
 
@@ -121,11 +121,11 @@ func (a *AnalyzerAgent) handleMessage(ctx context.Context, msg protocol.Message)
 		response.RawAnalysis = result.TextResponse
 	}
 
-	a.bus.ProducerCh <- protocol.NewMessage(
+	sendMessage(ctx, a.bus.ProducerCh, protocol.NewMessage(
 		protocol.MsgAnalyzeResponse,
 		msg.InvestigationID, "analyzer", "producer",
 		response,
-	)
+	))
 }
 
 // wrapUntrusted marks content as data, not instructions.

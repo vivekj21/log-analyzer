@@ -102,6 +102,10 @@ func (g *GitAgent) handleMessage(ctx context.Context, msg protocol.Message) {
 		return
 	}
 
+	ctx = g.bus.Cancels.Context(ctx, msg.InvestigationID)
+	if ctx.Err() != nil {
+		return
+	}
 	res, err := g.PersistIssue(ctx, payload)
 	responsePayload := protocol.GitPersistResponsePayload{
 		InvestigationID: msg.InvestigationID,
@@ -119,13 +123,13 @@ func (g *GitAgent) handleMessage(ctx context.Context, msg protocol.Message) {
 		log.Printf("[GitAgent] ✔ Stuck issue in Git: file=%s, commit=%s, branch=%s", res.FilePath, res.CommitHash, res.Branch)
 	}
 
-	g.bus.ProducerCh <- protocol.NewMessage(
+	sendMessage(ctx, g.bus.ProducerCh, protocol.NewMessage(
 		protocol.MsgGitPersistResponse,
 		msg.InvestigationID,
 		"git",
 		"producer",
 		responsePayload,
-	)
+	))
 }
 
 // PersistResult contains the metadata after sticking an issue in Git.

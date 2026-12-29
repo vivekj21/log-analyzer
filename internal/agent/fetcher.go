@@ -74,7 +74,7 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 	scope, _ := f.investigations.Get(msg.InvestigationID)
 	if denial, err := f.policy.Check(msg.InvestigationID, scope, payload.ToolName, payload.Parameters); err != nil {
 		// Return the denial as the tool result so the model can adapt.
-		f.bus.ProducerCh <- protocol.NewMessage(
+		sendMessage(ctx, f.bus.ProducerCh, protocol.NewMessage(
 			protocol.MsgFetchResponse,
 			msg.InvestigationID, "fetcher", "producer",
 			protocol.FetchResponsePayload{
@@ -83,7 +83,7 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 				Output:       denial,
 				ExitCode:     -1,
 			},
-		)
+		))
 		return
 	}
 
@@ -107,9 +107,9 @@ func (f *FetcherAgent) handleMessage(ctx context.Context, msg protocol.Message) 
 		response.Duration = result.Duration
 	}
 
-	f.bus.ProducerCh <- protocol.NewMessage(
+	sendMessage(ctx, f.bus.ProducerCh, protocol.NewMessage(
 		protocol.MsgFetchResponse,
 		msg.InvestigationID, "fetcher", "producer",
 		response,
-	)
+	))
 }
