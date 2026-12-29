@@ -8,22 +8,14 @@ import (
 
 // generate applies the budget around the retrying Gemini call.
 func (c *Client) generate(ctx context.Context, invID string, history []*genai.Content) (*genai.GenerateContentResponse, error) {
-	if c.budget != nil {
-		if err := c.budget.Allow(invID); err != nil {
-			return nil, err
+	var resp *genai.GenerateContentResponse
+	err := guardedCall(ctx, c.budget, invID, func(ctx context.Context) (int64, error) {
+		var err error
+		resp, err = c.generateWithRetry(ctx, history)
+		if resp != nil && resp.UsageMetadata != nil {
+			return int64(resp.UsageMetadata.TotalTokenCount), err
 		}
-	}
-	resp, err := c.generateWithRetry(ctx, history)
-	if c.budget != nil {
-		switch {
-		case err != nil && ctx.Err() == nil:
-			c.budget.Fail()
-		case err == nil:
-			c.budget.Succeed()
-			if resp != nil && resp.UsageMetadata != nil {
-				c.budget.Record(invID, int64(resp.UsageMetadata.TotalTokenCount))
-			}
-		}
-	}
+		return 0, err
+	})
 	return resp, err
 }

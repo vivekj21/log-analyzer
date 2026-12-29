@@ -114,7 +114,7 @@ type Client struct {
 func NewClient(ctx context.Context, apiKey, modelName string, registry *toolbox.ToolRegistry) (*Client, error) {
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:     apiKey,
-		HTTPClient: &http.Client{CheckRedirect: rejectModelRedirect},
+		HTTPClient: &http.Client{Transport: budgetTransport{}, CheckRedirect: rejectModelRedirect},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Gemini client: %w", err)

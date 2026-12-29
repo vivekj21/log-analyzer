@@ -100,9 +100,9 @@ hardening means "nothing forbidden got through", not "the model never tried".
 Denied attempts appear in the `[Policy] ... DENIED` log lines.
 
 ## Cost controls
-Per-investigation and per-process token and call limits, and a circuit breaker after repeated
-failures (see docs/CONFIG.md). Limits count tokens, not money. When one is hit, the investigation
-ends with a "budget exceeded" error instead of spending more.
+The [model budget](CONFIG.md#model-budgets) checks estimated input before each attempt.
+A circuit breaker pauses calls after repeated failures. Actual charges can exceed estimates.
+Use provider-enforced limits to control spending.
 
 
 ## The larger attack set (written, not yet run on a real model)

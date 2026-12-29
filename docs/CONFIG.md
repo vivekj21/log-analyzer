@@ -26,11 +26,19 @@ Model credentials are API keys. Do not supply OAuth tokens as API keys. Any futu
 | `--git` | flag | off | Also commit the report to a Git repository. Needs `git` on your PATH. `--git=false` always wins. |
 | `--git-repo` | flag | `~/log-analyzer-incidents` (with `--git`) | The Git repository for the commit. Giving this flag turns `--git` on. |
 | `--branch` | flag | off | Commit on a new branch for each incident instead of the current branch. |
-| `LOG_ANALYZER_MAX_CALLS` | environment | 30 | Model calls per investigation. |
+| `LOG_ANALYZER_MAX_CALLS` | environment | 30 | Logical model turns per investigation. |
 | `LOG_ANALYZER_MAX_TOKENS` | environment | 400000 | Tokens per investigation. |
-| `LOG_ANALYZER_MAX_TOTAL_TOKENS` | environment | 4000000 | Tokens per process. |
+| `LOG_ANALYZER_MAX_TOTAL_TOKENS` | environment | 4000000 | Accounted tokens across investigations on one live model client. |
 | `LOG_ANALYZER_BREAKER_FAILURES` | environment | 5 | Failed calls in a row before pausing. |
 | `LOG_ANALYZER_BREAKER_COOLDOWN_SECONDS` | environment | 60 | Length of the pause. |
+
+## Model budgets
+
+One log file is one job. Its chunks, tool follow-ups and final summary share the same turn and token allowances even though each chunk has a separate conversation. With the default 30 turns, 29 chunks plus a summary fit if no follow-ups are needed. Zero disables the corresponding limit.
+
+Each HTTP attempt, including a retry within a turn, reserves one estimated input token per four bytes of serialized JSON, rounded up. This includes history and tool definitions. The client refuses dispatch if the estimate exceeds either remaining allowance. A positive provider token total replaces the successful attempt’s estimate. Failed attempts and replies with missing or zero usage keep their estimates. The `[Budget]` logs show turn and attempt counts, estimates and reported usage separately. Reported token fields exclude fallback estimates.
+
+These are **soft accounting thresholds**. Tokenization varies, output is unknown before dispatch, and concurrent responses can push usage above a threshold. Restarting the client resets its counters. Other clients and replicas have independent budgets. For financial controls, configure and verify enforced spending limits or quotas with your provider. A billing alert alone cannot stop requests.
 
 ## Where the report goes
 The report is always shown on the screen (standard output). Messages and warnings go to standard error, so `log-analyzer ... > report.md` holds only the report.

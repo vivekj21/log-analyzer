@@ -168,6 +168,10 @@ func TestOpenAI_RetriesRateLimitThenSucceeds(t *testing.T) {
 	if err != nil || res.TextResponse != "ok" || f.count() != 2 {
 		t.Fatalf("want a retry then success: %+v %v calls=%d", res, err, f.count())
 	}
+	u, _ := c.budget.usage.Get("inv")
+	if u.calls != 1 || u.attempts != 2 || u.tokens <= 1 || u.tokens != c.budget.total {
+		t.Fatalf("retry accounting %+v", u)
+	}
 }
 
 func TestOpenAI_DailyLimitIsNotRetried(t *testing.T) {
@@ -462,5 +466,40 @@ func TestOpenAI_NullOptionalArgumentIsLeftOut(t *testing.T) {
 	args := res.FunctionCalls[0].Args
 	if _, has := args["container"]; has || args["tail_lines"] != "200" {
 		t.Errorf("args = %v: container must be absent and tail_lines must be 200", args)
+	}
+}
+
+func TestMissingUsageAndRetryBudget(t *testing.T) {
+	fastRetries(t)
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 1 {
+			writeJSON(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`)
+			return
+		}
+		w.WriteHeader(503)
+	})
+	c := newOpenAIClient(openAIConfig(f), toolbox.NewToolRegistry())
+	if _, err := c.Analyze(t.Context(), "first", "x"); err != nil {
+		t.Fatal(err)
+	}
+	estimate := c.budget.total
+	if estimate <= 0 {
+		t.Fatal("missing usage charged zero")
+	}
+	c.budget = NewBudget(BudgetConfig{MaxTotalTokens: 2*estimate - 1})
+	if _, err := c.Analyze(t.Context(), "second", "x"); err == nil || !strings.Contains(err.Error(), "budget exceeded") || f.count() != 2 || c.budget.total != estimate || c.budget.failures != 0 {
+		t.Fatalf("retry exceeded allowance or tripped breaker: %v attempts=%d total=%d", err, f.count(), c.budget.total)
+	}
+}
+
+func TestConcurrentInputReservations(t *testing.T) {
+	b := NewBudget(BudgetConfig{MaxTotalTokens: 10})
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { turn := modelTurn{b: b, job: &budgetUsage{}}; _ = turn.reserve(5) })
+	}
+	wg.Wait()
+	if b.total != 10 {
+		t.Fatalf("reserved %d", b.total)
 	}
 }
