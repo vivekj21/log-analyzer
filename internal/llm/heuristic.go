@@ -138,7 +138,6 @@ type rule struct {
 var rules = []rule{
 	{CategoryImagePullFail, "Failed to pull container image from registry.", []string{"imagepullbackoff", "errimagepull", "manifest unknown", "failed to pull image"}},
 	{CategoryDBLock, "Database lock contention or deadlock detected.", []string{"deadlock", "lock wait timeout", "database lock", "lock contention"}},
-	{CategoryReadinessProbeFail, "Readiness probe failed; container not marked ready.", []string{"readiness probe failed", "probe failed", "unhealthy"}},
 	{CategoryCrashLoopBadConfig, "Application crashed due to bad configuration or unhandled panic.", []string{"missing required configuration", "configuration validation failed", "syntax error", "invalid configuration", "required setting"}},
 }
 
@@ -175,6 +174,16 @@ func matchRules(text string, tbl podTableState) (category, explanation, evidence
 			continue
 		}
 		return r.category, r.explanation, lineWith(text, kw), true
+	}
+	if cat, ev := probeFromPrompt(text); cat != "" {
+		switch cat {
+		case CategoryReadinessProbeFail:
+			return cat, "The readiness probe failed.", ev, true
+		case CategoryLivenessProbeKill:
+			return cat, "Kubelet initiated a restart after a failed liveness probe.", ev, true
+		default:
+			return cat, "Cannot establish a current readiness failure or a liveness-triggered restart from these events.", ev, true
+		}
 	}
 	// Quote a positive observation. The report independently checks all
 	// scoped rows, command outcomes and the actual source of this quote.
@@ -226,6 +235,15 @@ func lineWith(text, word string) string {
 }
 
 func formatHeuristicReport(category, explanation, evidence string) string {
+	if category == CategoryCannotDetermine || category == CategoryReadinessProbeFail || category == CategoryLivenessProbeKill {
+		confidence := "HIGH"
+		if category == CategoryCannotDetermine {
+			confidence = "LOW"
+		} else if !podObject.MatchString(evidence) {
+			confidence = "MEDIUM"
+		}
+		return fmt.Sprintf("Root Cause: %s\nConfidence: %s\nEvidence:\n- `%s`\n\nRecommendations:\n1. Describe the affected pod and compare startup, readiness and liveness settings with recent events and container restart times.\n\nROOT_CAUSE_CATEGORY: %s\n", explanation, confidence, strings.ReplaceAll(evidence, "`", "'"), category)
+	}
 	ev := "Matched heuristic pattern"
 	if evidence != "" {
 		ev += ": `" + strings.ReplaceAll(evidence, "`", "'") + "`"

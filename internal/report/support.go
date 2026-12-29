@@ -93,3 +93,36 @@ func (r *Report) clearAdvice() {
 	r.NextCommand = ""
 	r.RuledOut = nil
 }
+
+// Recompute probe support from scoped telemetry, excluding symptom text,
+// failed commands and namespace-only context from the evidence.
+func (r *Report) checkProbe(in Input, p Parsed) {
+	var pods string
+	for _, out := range in.Outputs {
+		if out.Tool == "list_pods" && !out.Failed && !out.ContextOnly && !out.Truncated {
+			pods = out.Text
+		}
+	}
+	for i, out := range in.Outputs {
+		if out.Tool != "get_events" || out.Failed || out.ContextOnly || out.Truncated || pods == "" {
+			continue
+		}
+		cat, line := llm.ProbeDiagnosis(pods, out.Text, in.Symptom)
+		if cat != p.Category || r.Category != cat {
+			continue
+		}
+		for _, ev := range r.Evidence {
+			if ev.Verified && norm(ev.Line) == norm(line) {
+				src := out.source(i)
+				r.DiagnosticSupport = Support{Result: "supported", Source: &src}
+				return
+			}
+		}
+	}
+	r.ModelClaim = &Claim{Category: p.Category, Confidence: p.Confidence, Summary: p.Summary}
+	r.DiagnosticSupport.Result = "unsupported"
+	r.Category = llm.CategoryCannotDetermine
+	r.Confidence = "LOW"
+	r.Summary = "Cannot verify the probe diagnosis. Compare the affected pod's current status with its probe and restart events."
+	r.clearAdvice()
+}

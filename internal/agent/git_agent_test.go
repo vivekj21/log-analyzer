@@ -300,3 +300,18 @@ func TestUnsupportedCriticalLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestNegatedPanicFallback(t *testing.T) {
+	const clear = "INFO no panic: all checks passed"
+	if issue := AnalyzeRawLogs(clear); issue.Severity != "P3" {
+		t.Fatal(issue)
+	}
+	if issue := AnalyzeRawLogs(clear + "\nERROR request failed"); issue.Severity != "P2" {
+		t.Fatal(issue)
+	}
+	for s, want := range map[string]int{clear: 0, clear + "\nERROR request failed": 1, clear + " ERROR timeout": 1, "panic: bad index": 1, "PANIC database unavailable": 1} {
+		if got := errorLines(s); got != want {
+			t.Errorf("%q got %d want %d", s, got, want)
+		}
+	}
+}
