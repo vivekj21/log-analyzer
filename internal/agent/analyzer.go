@@ -160,7 +160,7 @@ func buildInvestigationPrompt(payload protocol.AnalyzeRequestPayload, token stri
 	sb.WriteString("# Kubernetes Incident Investigation\n\n")
 	// The symptom comes from an alert, an API caller or a person, so it is untrusted like any log
 	// line: cleaned to one short line and fenced as data.
-	sym := CleanText(payload.Symptom, MaxSymptom)
+	sym := MaskText(payload.Symptom, MaxSymptom)
 	if sym == "" {
 		sym = noSymptom
 	}

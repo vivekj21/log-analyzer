@@ -88,7 +88,7 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 		log.Printf("[Agent] Ignoring a message with the wrong payload type (%T) for investigation %s", msg.Payload, msg.InvestigationID)
 		return
 	}
-	inv := protocol.NewInvestigation(msg.InvestigationID, payload.Symptom, payload.Namespace, payload.Service, payload.Since)
+	inv := protocol.NewInvestigation(msg.InvestigationID, MaskText(payload.Symptom, MaxSymptom), payload.Namespace, payload.Service, payload.Since)
 
 	p.mu.Lock()
 	p.investigations[inv.ID] = inv

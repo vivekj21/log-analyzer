@@ -2,6 +2,8 @@ package serve
 
 import (
 	"strings"
+
+	"k8s-log-analyzer/internal/agent"
 )
 
 // Alertmanager sends one POST with a group of alerts. Only the fields used here are read.
@@ -20,9 +22,12 @@ const maxAlertsPerPost = 20
 // alertRequest turns one alert into an investigation request. ok is false, with a reason, when the
 // alert cannot be investigated.
 func alertRequest(a alert, allowed []string) (req createRequest, name, reason string, ok bool) {
-	name = cleanText(a.Labels["alertname"], 80)
+	name = agent.MaskText(a.Labels["alertname"], 80)
 	if a.Status != "" && a.Status != "firing" {
-		return req, name, "alert is " + a.Status, false
+		if a.Status == "resolved" {
+			return req, name, "alert is resolved", false
+		}
+		return req, name, "alert is not firing", false
 	}
 	ns := a.Labels["namespace"]
 	if ns == "" {
@@ -42,7 +47,7 @@ func alertRequest(a alert, allowed []string) (req createRequest, name, reason st
 	if text == "" {
 		text = a.Annotations["message"]
 	}
-	sym := strings.TrimSpace(name + ": " + cleanText(text, 300))
+	sym := strings.TrimSpace(name + ": " + agent.MaskText(text, 300))
 	sym = strings.TrimSuffix(sym, ":")
 	return createRequest{Namespace: ns, Service: svc, Symptom: sym}, name, "", true
 }

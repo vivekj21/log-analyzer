@@ -26,7 +26,7 @@ The same content goes to whichever service you choose. Only the address and the 
 | OpenAI-compatible (`--provider=openai`) | The `--base-url` you set (OpenAI, Groq, OpenRouter, Mistral, or a server on your own machine). It must use https, or be localhost | `Authorization: Bearer` header |
 | Anthropic (`--provider=anthropic`) | Anthropic's API | `x-api-key` header |
 
-In every case the request holds: the fixed instructions of the tool, the names and parameter descriptions of the read-only tools (cluster mode), your symptom text (cut to one line of at most 500 characters), and the masked log text or tool output. Log text and tool output are marked as untrusted data. Earlier tool output in the same investigation is sent again with each new request.
+In every case the request holds: the fixed instructions of the tool, the names and parameter descriptions of the read-only tools (cluster mode), your masked symptom text (cut to one line of at most 500 characters), and the masked log text or tool output. Log text and tool output are marked as untrusted data. Earlier tool output in the same investigation is sent again with each new request.
 It never holds: your API key (it is only the sign-in), your kubeconfig, or the Kubernetes credentials of the tool.
 The service sees the model name and the request. Each service has its own rules on keeping and using it; see "Free tiers versus paid" below.
 
@@ -57,9 +57,24 @@ A rule file cannot do anything nasty, by design:
 
 Only the number of rules is printed at start. You still need to check the result: a rule you forgot to write masks nothing.
 
+## Symptoms and alerts
+
+CLI and REST symptoms, Alertmanager alert names and the selected annotation
+(summary, description or message) use the same built-in and custom masks as tool output.
+The analyzer scans complete fields before collapsing whitespace or shortening text.
+Only masked symptoms enter investigation logs, reports, Git records and model prompts.
+With `--server`, the client masks before sending and the server applies its own rules on receipt.
+If whitespace normalization reveals another match, the client sends the masked single-line
+version. For multiline input in that case it withholds the entire symptom to protect
+server-side multiline matches. Install
+format-sensitive rules on the client as well. Local rules never configure remote tool masking.
+
+Avoid putting secrets in command arguments. Shell history and process listings can expose
+them before the analyzer starts. Protect webhook and REST traffic with TLS and keep raw
+request bodies out of proxy logs. A rule installed only on the server cannot mask data in transit.
+
 ## What is NOT masked
 Masking is pattern-based, so it is a safety net, not a guarantee. You can add your own patterns (see "Your own masking rules").
-- Anything you type in `--symptom` (do not put secrets there).
 - Names, phone numbers, IP addresses, customer or order IDs, a secret written inside a sentence (for example "the password is ..."), and any secret in a format the patterns do not know.
 - Free text in your logs that does not look like a secret or an email.
 

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,5 +123,28 @@ func TestClientWithToken(t *testing.T) {
 	r = run(t, e.work, e.home, e.noGit, "--server", hostport(base), "--namespace", "shop", "--token-file", tok)
 	if r.code != 0 || !strings.Contains(r.stdout, "# Incident report:") {
 		t.Fatalf("exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestSymptomMaskingBeforeTransmission(t *testing.T) {
+	e := newEnv(t)
+	rules := filepath.Join(e.work, "rules")
+	if err := os.WriteFile(rules, []byte("text: customer Alpha\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		if req["symptom"] != "timeout [REDACTED] [REDACTED] password=[REDACTED]" {
+			t.Error("incorrect masking on the wire")
+		}
+		w.Write([]byte("done"))
+	}))
+	defer ts.Close()
+	r := run(t, e.work, e.home, e.noGit, "--server", ts.URL, "--namespace", "demo", "--mask-file", rules, "--symptom", "timeout customer\tAlpha owner@example.org password=syntheticValue")
+	if r.code != 0 {
+		t.Fatalf("client exited %d", r.code)
 	}
 }

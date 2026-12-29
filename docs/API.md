@@ -166,6 +166,7 @@ The reports are fetched with `GET /v1/investigations`. Pushing them to Slack or 
 ## Limits
 
 - Reports are kept in memory for `--result-ttl` and are lost when the server restarts.
-- The symptom is cleaned (control characters removed, 500 characters at most) and then given to the model
-  as written. Treat alert text as untrusted, like the logs.
+- Symptoms and alert names and annotations pass through [masking](DATA-FLOW.md#symptoms-and-alerts)
+  before normalization. The model receives at most 500 characters of untrusted symptom text.
+  Alert names are limited to 80 characters and the selected annotation to 300. Masking is pattern-based.
 - Not yet run against a production cluster.

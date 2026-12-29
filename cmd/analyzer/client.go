@@ -14,11 +14,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"k8s-log-analyzer/internal/agent"
 )
 
 // Options that make no sense when a running server does the work.
 var notWithServer = []string{
-	"log-file", "mask-file", "log-chunk-chars", "log-max-parts", "provider", "base-url", "allow-http", "api-key-file", "gemini-key-file", "model",
+	"log-file", "log-chunk-chars", "log-max-parts", "provider", "base-url", "allow-http", "api-key-file", "gemini-key-file", "model",
 	"llm", "recordings-dir", "dry-run", "case-id", "git", "git-repo", "branch", "save-tool-output",
 }
 
@@ -100,7 +102,8 @@ func runClient(a clientArgs) int {
 		req["service"] = a.service
 	}
 	if a.set["symptom"] {
-		req["symptom"] = a.symptom
+		// Leave truncation to the server so its own rules see complete fields.
+		req["symptom"] = agent.MaskForTransport(a.symptom)
 	}
 	if a.set["since"] {
 		req["since"] = a.since

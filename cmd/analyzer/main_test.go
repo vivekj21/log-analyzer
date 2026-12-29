@@ -579,3 +579,25 @@ func TestUnsupportedCriticalCLI(t *testing.T) {
 		}
 	}
 }
+
+func TestSymptomMaskingCLI(t *testing.T) {
+	e := newEnv(t)
+	rules := filepath.Join(e.work, "rules")
+	if err := os.WriteFile(rules, []byte("text: internalClient\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(e.work, "report.md")
+	r := run(t, e.work, e.home, e.noGit, "--llm", "heuristic", "--namespace", "demo", "--dry-run", "--mask-file", rules, "--symptom", "checkout slow internalClient owner@example.org password=syntheticValue", "--output", target)
+	b, err := os.ReadFile(target)
+	if err != nil || r.code != 0 {
+		t.Fatalf("run failed %d %v", r.code, err)
+	}
+	for _, out := range []string{r.stderr, r.stdout, string(b)} {
+		if strings.Contains(out, "syntheticValue") || strings.Contains(out, "owner@") || strings.Contains(out, "internalClient") {
+			t.Error("sensitive symptom in CLI output")
+		}
+	}
+	if !strings.Contains(r.stderr, "checkout slow") {
+		t.Error("diagnostic information lost")
+	}
+}

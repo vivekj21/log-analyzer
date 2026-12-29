@@ -19,7 +19,7 @@ var (
 const (
 	defaultSymptom = "Something is wrong. No specific symptom was given."
 	defaultSince   = "30m"
-	maxSymptom     = 500
+	maxSymptom     = agent.MaxSymptom
 )
 
 // createRequest is the JSON a client sends to start an investigation.
@@ -66,7 +66,7 @@ func normalize(in createRequest, allowed []string) (agent.Request, *problem) {
 		return agent.Request{}, &problem{fmt.Sprintf("%q is not a valid time window", since),
 			"use a number and a unit: 30m, 2h, 90s"}
 	}
-	sym := cleanText(in.Symptom, maxSymptom)
+	sym := agent.MaskText(in.Symptom, maxSymptom)
 	if sym == "" {
 		sym = defaultSymptom
 	}

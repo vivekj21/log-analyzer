@@ -149,3 +149,22 @@ func (m *promptSpy) Analyze(_ context.Context, _, prompt string) (*llm.AnalysisR
 func (m *promptSpy) SendToolResults(context.Context, string, []protocol.ToolCallResult) (*llm.AnalysisResult, error) {
 	return &llm.AnalysisResult{TextResponse: "ok"}, nil
 }
+
+func TestSymptomMaskingPrompt(t *testing.T) {
+	for _, sym := range []string{"checkout password=syntheticValue owner@example.org", "checkout " + strings.Repeat("a", 480) + " owner@example.org", "checkout Authorization: Bearer syntheticValue", "checkout name: DB_PASSWORD\nvalue: syntheticValue"} {
+		p := buildInvestigationPrompt(protocol.AnalyzeRequestPayload{Symptom: sym}, "tok123")
+		b := symptomBlock(t, p, "tok123")
+		if strings.Contains(b, "syntheticValue") || strings.Contains(b, "owner") || !strings.Contains(b, "checkout") || !strings.Contains(b, "[REDACTED]") {
+			t.Error("prompt did not protect symptom or lost context")
+		}
+	}
+}
+
+func TestSymptomMaskingMultilineTransport(t *testing.T) {
+	// Normalization joins the authorization scheme and credentials across
+	// a control character. Another line may need a server-only rule.
+	const input = "checkout\nAuthorization:\x00Bearer syntheticValue"
+	if MaskForTransport(input) != "[REDACTED]" || !strings.Contains(MaskText(input, MaxSymptom), "checkout") {
+		t.Error("unsafe wire field or lost local context")
+	}
+}

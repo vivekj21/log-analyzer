@@ -105,10 +105,20 @@ func TestMaskFileProblemStopsTheRun(t *testing.T) {
 }
 
 // With --server the work is done by the server, which has its own rules.
-func TestMaskFileIsRefusedWithServer(t *testing.T) {
+func TestMaskFileIsRefusedWithServerWithoutSymptom(t *testing.T) {
 	e := newEnv(t)
 	r := run(t, e.work, e.home, e.noGit, "--server", "127.0.0.1:1", "--mask-file", writeRules(t, "text: abcdef\n"))
 	if r.code == 0 || !strings.Contains(r.stdout+r.stderr, "mask-file") {
 		t.Fatalf("want a refusal naming --mask-file, got exit %d:\n%s%s", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestInvalidClientMaskStopsTransmission(t *testing.T) {
+	e := newEnv(t)
+	ts := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("request sent despite invalid rule") }))
+	defer ts.Close()
+	r := run(t, e.work, e.home, e.noGit, "--server", ts.URL, "--symptom", "checkout", "--mask-file", writeRules(t, "regex: [\n"))
+	if r.code == 0 || !strings.Contains(r.stderr, "--mask-file") {
+		t.Error("expected explicit mask failure")
 	}
 }
