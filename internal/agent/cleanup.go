@@ -24,6 +24,10 @@ func (p *ProducerAgent) SetEvidenceSaver(fn func(id string, evidence []protocol.
 
 // finish drops the producer's own state for an investigation and runs the hook.
 func (p *ProducerAgent) finish(id string) {
+	p.release(id, false)
+}
+
+func (p *ProducerAgent) release(id string, cancelled bool) {
 	p.mu.Lock()
 	inv := p.investigations[id]
 	delete(p.investigations, id)
@@ -31,7 +35,10 @@ func (p *ProducerAgent) finish(id string) {
 	fn := p.onFinish
 	save := p.onEvidence
 	p.mu.Unlock()
-	p.cancels().Forget(id) // the investigation is over: release its shared context
+	// Keep the cancellation marker until queued work has expired.
+	if !cancelled {
+		p.cancels().Forget(id)
+	}
 	// The evidence is handed over here, before the result is delivered: a caller that acts the
 	// moment it gets the report must find the evidence already saved.
 	if save != nil && inv != nil {

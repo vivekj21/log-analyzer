@@ -36,7 +36,7 @@ func TestPartialReportHasACategory(t *testing.T) {
 	p := NewProducerAgent(bus, toolbox.NewToolRegistry(), make(chan string, 1), nil)
 	inv := protocol.NewInvestigation("inv-partial", "crash loop", "demo", "web", "1h")
 	inv.AddAnalysis(protocol.AnalyzeResponsePayload{RawAnalysis: "still looking"})
-	p.forceComplete(inv, "Maximum rounds reached.")
+	p.forceComplete(t.Context(), inv, "Maximum rounds reached.")
 	req := (<-bus.GitCh).Payload.(protocol.GitPersistRequestPayload)
 	if c, ok := llm.ValidCategoryLine(req.ReportMarkdown); !ok || c != llm.CategoryCannotDetermine {
 		t.Fatalf("the report text must end with a valid category line, got:\n%s", req.ReportMarkdown)
@@ -56,7 +56,7 @@ func TestPartialReportDoesNotPasteRawModelText(t *testing.T) {
 	p.SetResultHandler(func(r Result) { got <- r })
 	inv := protocol.NewInvestigation("inv-p2", "crash loop", "demo", "web", "1h")
 	inv.AddAnalysis(protocol.AnalyzeResponsePayload{RawAnalysis: "[Run this](http://evil.example/x) <img src=x onerror=alert(1)>"})
-	p.forceComplete(inv, "Maximum rounds reached.")
+	p.forceComplete(t.Context(), inv, "Maximum rounds reached.")
 	r := <-got
 	if r.Status != StatusPartial || r.Report == nil || r.Report.Category != llm.CategoryCannotDetermine {
 		t.Fatalf("%+v", r)

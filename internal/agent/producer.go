@@ -91,6 +91,10 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 	inv := protocol.NewInvestigation(msg.InvestigationID, MaskText(payload.Symptom, MaxSymptom), payload.Namespace, payload.Service, payload.Since)
 
 	p.mu.Lock()
+	if p.cancels().Context(ctx, inv.ID).Err() != nil {
+		p.mu.Unlock()
+		return
+	}
 	p.investigations[inv.ID] = inv
 	p.followUpCounts[inv.ID] = 0
 	p.mu.Unlock()
@@ -110,7 +114,7 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 		// (a wrong selector, a workload scaled to zero) can only be told apart by what runs in the namespace. This is
 		// the list an investigation without --service already starts with. It names pods and their state, nothing else.
 		inv.SetPhase(protocol.PhaseResolveService)
-		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+		p.dispatchFetches(ctx, inv.ID, []protocol.FetchRequestPayload{
 			{ToolName: "get_service_endpoints", Parameters: map[string]string{"namespace": payload.Namespace, "service": payload.Service}},
 			{ToolName: "list_pods", Parameters: map[string]string{"namespace": payload.Namespace}},
 		})
@@ -118,7 +122,7 @@ func (p *ProducerAgent) startInvestigation(ctx context.Context, msg protocol.Mes
 	}
 
 	inv.SetPhase(protocol.PhaseContextGathering)
-	p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+	p.dispatchFetches(ctx, inv.ID, []protocol.FetchRequestPayload{
 		{ToolName: "list_pods", Parameters: map[string]string{"namespace": payload.Namespace}},
 		{ToolName: "get_events", Parameters: map[string]string{"namespace": payload.Namespace}},
 	})
@@ -174,7 +178,7 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 		inv.AddScopeNote(note)
 		inv.SetSelector(selector)
 		inv.SetPhase(protocol.PhaseListPods)
-		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+		p.dispatchFetches(ctx, inv.ID, []protocol.FetchRequestPayload{
 			{ToolName: "list_pods", Parameters: map[string]string{"namespace": inv.Namespace, "label_selector": selector}},
 		})
 	case protocol.PhaseListPods:
@@ -187,27 +191,27 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 		}
 		inv.AddScopeNote(podScopeNote(inv.Selector(), names, payload))
 		inv.SetPhase(protocol.PhaseContextGathering)
-		p.dispatchFetches(inv.ID, []protocol.FetchRequestPayload{
+		p.dispatchFetches(ctx, inv.ID, []protocol.FetchRequestPayload{
 			{ToolName: "get_events", Parameters: map[string]string{"namespace": inv.Namespace}},
 		})
 	case protocol.PhaseContextGathering:
 		inv.SetPhase(protocol.PhaseAnalysis)
-		p.bus.AnalyzerCh <- protocol.NewMessage(
+		sendMessage(p.cancels().Context(ctx, inv.ID), p.bus.AnalyzerCh, protocol.NewMessage(
 			protocol.MsgAnalyzeRequest,
 			inv.ID, "producer", "analyzer",
 			protocol.AnalyzeRequestPayload{Symptom: inv.Symptom, Context: inv.Evidence},
-		)
+		))
 	case protocol.PhaseFollowUp:
 		inv.SetPhase(protocol.PhaseAnalysis)
 		toolResults := make([]protocol.ToolCallResult, 0, len(results))
 		for _, r := range results {
 			toolResults = append(toolResults, protocol.ToolCallResult{ToolName: r.ToolName, Result: r.Output, Error: r.Error})
 		}
-		p.bus.AnalyzerCh <- protocol.NewMessage(
+		sendMessage(p.cancels().Context(ctx, inv.ID), p.bus.AnalyzerCh, protocol.NewMessage(
 			protocol.MsgAnalyzeRequest,
 			inv.ID, "producer", "analyzer",
 			protocol.AnalyzeRequestPayload{IsFollowUp: true, ToolResults: toolResults},
-		)
+		))
 	}
 }
 
@@ -227,11 +231,18 @@ func (p *ProducerAgent) handleAnalyzeResponse(ctx context.Context, msg protocol.
 		return
 	}
 
+	// A whole follow-up must fit in the request queue without waiting for
+	// the fetcher to deliver replies. Never send a prefix of a model turn.
+	limit := min(12, max(1, cap(p.bus.FetcherCh)))
+	if payload.NeedsMoreData && (len(payload.ToolCalls) == 0 || len(payload.ToolCalls) > limit) {
+		p.forceComplete(ctx, inv, fmt.Sprintf("Model requested %d tool calls in one round (expected 1 to %d).", len(payload.ToolCalls), limit))
+		return
+	}
 	inv.AddAnalysis(payload)
 
 	if payload.NeedsMoreData {
 		if rounds >= MaxFollowUpRounds {
-			p.forceComplete(inv, "Maximum rounds reached. Providing partial root cause report.")
+			p.forceComplete(ctx, inv, "Maximum rounds reached. Providing partial root cause report.")
 			return
 		}
 
@@ -240,7 +251,7 @@ func (p *ProducerAgent) handleAnalyzeResponse(ctx context.Context, msg protocol.
 		p.mu.Unlock()
 
 		inv.SetPhase(protocol.PhaseFollowUp)
-		p.dispatchFetches(inv.ID, payload.ToolCalls)
+		p.dispatchFetches(ctx, inv.ID, payload.ToolCalls)
 		return
 	}
 
@@ -251,12 +262,12 @@ func (p *ProducerAgent) handleAnalyzeResponse(ctx context.Context, msg protocol.
 
 	if p.enableGit {
 		// The Git commit must carry the checked category and summary, not the model's raw claim.
-		p.persistToGit(inv, rep.Summary, "ROOT_CAUSE_CATEGORY: "+rep.Category, md)
+		p.persistToGit(ctx, inv, rep.Summary, "ROOT_CAUSE_CATEGORY: "+rep.Category, md)
 		return
 	}
 
 	p.finish(inv.ID)
-	p.deliver(Result{ID: inv.ID, Status: StatusDone, Markdown: md, Report: &rep}, md)
+	p.deliver(ctx, Result{ID: inv.ID, Status: StatusDone, Markdown: md, Report: &rep}, md)
 }
 
 func (p *ProducerAgent) handleError(ctx context.Context, msg protocol.Message) {
@@ -273,11 +284,11 @@ func (p *ProducerAgent) handleError(ctx context.Context, msg protocol.Message) {
 		inv.Fail()
 		p.finish(inv.ID)
 		text := fmt.Sprintf("Investigation Failed: [%s] %s\n", payload.Code, payload.Message)
-		p.deliver(Result{ID: inv.ID, Status: StatusFailed, Markdown: text, Error: fmt.Sprintf("[%s] %s", payload.Code, payload.Message)}, text)
+		p.deliver(ctx, Result{ID: inv.ID, Status: StatusFailed, Markdown: text, Error: fmt.Sprintf("[%s] %s", payload.Code, payload.Message)}, text)
 	}
 }
 
-func (p *ProducerAgent) dispatchFetches(investigationID string, requests []protocol.FetchRequestPayload) {
+func (p *ProducerAgent) dispatchFetches(ctx context.Context, investigationID string, requests []protocol.FetchRequestPayload) {
 	p.mu.Lock()
 	inv := p.investigations[investigationID]
 	p.mu.Unlock()
@@ -293,12 +304,16 @@ func (p *ProducerAgent) dispatchFetches(investigationID string, requests []proto
 		}
 	}
 	inv.SetPendingFetches(len(requests))
+	ctx = p.cancels().Context(ctx, inv.ID)
 	for _, req := range requests {
-		p.bus.FetcherCh <- protocol.NewMessage(protocol.MsgFetchRequest, investigationID, "producer", "fetcher", req)
+		if ctx.Err() != nil {
+			return
+		}
+		sendMessage(ctx, p.bus.FetcherCh, protocol.NewMessage(protocol.MsgFetchRequest, investigationID, "producer", "fetcher", req))
 	}
 }
 
-func (p *ProducerAgent) forceComplete(inv *protocol.Investigation, reason string) {
+func (p *ProducerAgent) forceComplete(ctx context.Context, inv *protocol.Investigation, reason string) {
 	inv.Complete()
 	// The partial report goes through the same structured, escaped renderer as a finished one. The
 	// model's raw answers from the unfinished rounds are not pasted into it: they were never checked
@@ -309,20 +324,20 @@ func (p *ProducerAgent) forceComplete(inv *protocol.Investigation, reason string
 
 	if p.enableGit {
 		// The investigation did not finish, so the category is CANNOT_DETERMINE, never blank.
-		p.persistToGit(inv, "Partial Investigation", "ROOT_CAUSE_CATEGORY: "+llm.CategoryCannotDetermine, md)
+		p.persistToGit(ctx, inv, "Partial Investigation", "ROOT_CAUSE_CATEGORY: "+llm.CategoryCannotDetermine, md)
 		return
 	}
 
 	p.finish(inv.ID)
-	p.deliver(Result{ID: inv.ID, Status: StatusPartial, Markdown: md, Report: &pr}, md)
+	p.deliver(ctx, Result{ID: inv.ID, Status: StatusPartial, Markdown: md, Report: &pr}, md)
 }
 
-func (p *ProducerAgent) persistToGit(inv *protocol.Investigation, rootCause, raw, report string) {
+func (p *ProducerAgent) persistToGit(ctx context.Context, inv *protocol.Investigation, rootCause, raw, report string) {
 	p.mu.Lock()
 	createBranch := p.createBranch
 	p.mu.Unlock()
-	p.bus.GitCh <- protocol.NewMessage(protocol.MsgGitPersistRequest, inv.ID, "producer", "git",
-		buildGitRequest(inv, rootCause, raw, report, p.repoDir, createBranch))
+	sendMessage(p.cancels().Context(ctx, inv.ID), p.bus.GitCh, protocol.NewMessage(protocol.MsgGitPersistRequest, inv.ID, "producer", "git",
+		buildGitRequest(inv, rootCause, raw, report, p.repoDir, createBranch)))
 }
 
 func (p *ProducerAgent) handleGitPersistResponse(ctx context.Context, msg protocol.Message) {
@@ -350,7 +365,7 @@ func (p *ProducerAgent) handleGitPersistResponse(ctx context.Context, msg protoc
 	}
 
 	p.finish(inv.ID)
-	p.deliver(Result{ID: inv.ID, Status: StatusDone, Markdown: inv.FinalReport}, inv.FinalReport)
+	p.deliver(ctx, Result{ID: inv.ID, Status: StatusDone, Markdown: inv.FinalReport}, inv.FinalReport)
 }
 
 // Result statuses.
@@ -379,7 +394,7 @@ func (p *ProducerAgent) SetResultHandler(fn func(Result)) {
 
 // deliver hands a finished investigation to the result handler if there is one, else to the
 // report channel the command line reads.
-func (p *ProducerAgent) deliver(r Result, text string) {
+func (p *ProducerAgent) deliver(ctx context.Context, r Result, text string) {
 	p.mu.Lock()
 	fn := p.onResult
 	p.mu.Unlock()
@@ -387,7 +402,10 @@ func (p *ProducerAgent) deliver(r Result, text string) {
 		fn(r)
 		return
 	}
-	p.reportCh <- text
+	select {
+	case p.reportCh <- text:
+	case <-ctx.Done():
+	}
 }
 
 // Cancel stops an investigation that is still running (for example, one that timed out).
@@ -395,15 +413,14 @@ func (p *ProducerAgent) deliver(r Result, text string) {
 func (p *ProducerAgent) Cancel(id string) {
 	p.mu.Lock()
 	inv := p.investigations[id]
+	// Mark cancellation before a queued start can register this ID.
+	p.cancels().Cancel(id)
 	p.mu.Unlock()
 	if inv == nil {
-		p.cancels().Cancel(id) // not started yet, but anything already queued for it must be dropped
 		return
 	}
 	inv.Fail()
-	p.finish(id)
-	// Stop the work still running for it (a model request, a tool call) and drop what is queued.
-	p.cancels().Cancel(id)
+	p.release(id, true)
 }
 
 // partialReport is the structured form of a run that did not finish.
@@ -441,4 +458,15 @@ func buildReport(inv *protocol.Investigation, analysis protocol.AnalyzeResponseP
 	// tell a finding from an investigation that looked at nothing.
 	rep.Notes = append(rep.Notes, inv.ScopeNotes()...)
 	return rep
+}
+
+// sendMessage lets an agent exit even when its peer has stopped draining the queue.
+func sendMessage(ctx context.Context, ch chan<- protocol.Message, msg protocol.Message) {
+	if ctx.Err() != nil {
+		return
+	}
+	select {
+	case ch <- msg:
+	case <-ctx.Done():
+	}
 }
