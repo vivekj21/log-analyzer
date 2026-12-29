@@ -2,6 +2,7 @@
 package observation
 
 import (
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,7 +29,7 @@ const (
 // Only affirmative observations can be cited by a diagnosis. A signal, exit
 // code or generic stack trace alone does not establish any of these causes.
 func Memory(line string) string  { return evidence(line, memory) }
-func Disk(line string) bool      { return evidence(line, disk) != "" }
+func Disk(line string) bool      { return evidence(line, disk) != "" || diskCondition(line) }
 func CrashLoop(line string) bool { return evidence(line, crashLoop) != "" }
 func Panic(line string) string   { return evidence(line, runtimeFailure) }
 
@@ -77,14 +78,55 @@ func words(s string) []string {
 	})
 }
 
+// Decode only the Kubernetes condition shapes we support. Never associate
+// a status with a type from a neighboring condition.
+type condition struct {
+	Type   string
+	Status string
+}
+
+func diskCondition(line string) bool {
+	if !strings.Contains(line, "DiskPressure") || !strings.Contains(line, `"status"`) {
+		return false
+	}
+	var obj struct {
+		Type       string
+		Status     json.RawMessage
+		Conditions []condition
+	}
+	if json.Unmarshal([]byte(line), &obj) != nil {
+		return false
+	}
+	if obj.Type == "DiskPressure" && string(obj.Status) == `"True"` {
+		return true
+	}
+	if len(obj.Status) > 0 && obj.Status[0] == '{' {
+		var status struct{ Conditions []condition }
+		if json.Unmarshal(obj.Status, &status) == nil {
+			obj.Conditions = status.Conditions
+		}
+	}
+	for _, c := range obj.Conditions {
+		if c.Type == "DiskPressure" && c.Status == "True" {
+			return true
+		}
+	}
+	return false
+}
+
 func interpret(before, signal, after string) verdict {
 	name := strings.ToLower(signal)
+	// A logfmt reason assignment begins its own observation.
+	if strings.HasSuffix(strings.ToLower(before), " reason=") &&
+		(runtimeFailure.MatchString(before) || memory.MatchString(before) || disk.MatchString(before) || crashLoop.MatchString(before)) {
+		before = "reason="
+	}
 	prefix := words(before)
 	for i := len(prefix) - 1; i >= max(0, len(prefix)-6); i-- {
 		switch prefix[i] {
 		case "no", "not", "never", "without", "zero", "neither":
 			return negative
-		case "possible", "possibly", "suspected", "maybe", "if", "check", "checking", "example", "simulate", "simulated", "test", "whether":
+		case "possible", "possibly", "suspected", "maybe", "if", "check", "checking", "example", "simulate", "simulated", "test", "whether", "documentation", "monitoring", "tutorial", "hypothetical":
 			return ambiguous
 		case "0":
 			if i == len(prefix)-1 && !strings.Contains(before, "=") {
@@ -105,10 +147,28 @@ func interpret(before, signal, after string) verdict {
 	// Only a standalone value or a named counter should be treated as such.
 	if (name == "panic" || name == "fatal error") && strings.HasPrefix(after, ":") && len(suffix) > 1 {
 		switch suffix[0] {
-		case "not", "never", "false", "none", "0":
-			return negative
-		case "count", "events", "errors":
+		case "in", "over", "during", "within", "last", "past":
 			return counter(suffix)
+		case "detected", "reported", "observed", "present":
+			// A runtime message may itself describe what was detected.
+			if _, known := value(suffix[1]); known {
+				return counter(suffix)
+			}
+			switch suffix[1] {
+			case "in", "over", "during", "within", "last", "past", "count", "events", "errors":
+				return counter(suffix)
+			}
+			return affirmative
+		case "not":
+			if suffix[1] == "implemented" {
+				return affirmative
+			}
+			return negative
+		case "count", "events", "errors", "total", "occurrences":
+			return counter(suffix)
+		}
+		if v, known := value(suffix[0]); known && v == negative && suffix[0] != "no" {
+			return negative
 		}
 		return affirmative
 	}
@@ -120,7 +180,7 @@ func interpret(before, signal, after string) verdict {
 	}
 	if len(suffix) > 0 {
 		switch suffix[0] {
-		case "events", "event", "errors", "error", "count", "occurrences", "failures", "total", "in", "over", "during", "within", "last", "past":
+		case "observed", "reported", "occurred", "detected", "present", "events", "event", "errors", "error", "count", "occurrences", "failures", "total", "in", "over", "during", "within", "last", "past":
 			return counter(suffix)
 		case "is", "was", "were", "are":
 			return counter(suffix[1:])
@@ -140,7 +200,7 @@ func interpret(before, signal, after string) verdict {
 		// promoting arbitrary prose (e.g. documentation) to a status.
 		if len(suffix) > 0 {
 			switch suffix[0] {
-			case "observed", "reported", "occurred", "restarting", "back-off", "restartcount", "exitcode":
+			case "restarting", "back-off", "restartcount", "exitcode":
 				return affirmative
 			}
 			if name == "enospc" && strings.HasPrefix(after, ":") {
@@ -184,8 +244,15 @@ func counter(fields []string) verdict {
 			return ambiguous
 		}
 		switch word {
-		case "observed", "reported", "occurred":
-			return affirmative
+		case "observed", "reported", "occurred", "detected", "present":
+			if i == len(fields)-1 {
+				return affirmative
+			}
+			switch fields[i+1] {
+			case "on", "by", "at", "for":
+				return affirmative
+			}
+			continue
 		}
 		v, _ := value(word)
 		return v
@@ -198,7 +265,7 @@ func value(word string) (verdict, bool) {
 	switch word {
 	case "false", "none", "absent", "not", "never", "zero", "off", "disabled", "no":
 		return negative, true
-	case "unknown", "null", "pending", "unavailable", "n/a", "possible", "suspected", "?":
+	case "maybe", "unknown", "null", "pending", "unavailable", "n/a", "possible", "suspected", "?":
 		return ambiguous, true
 	case "true", "detected", "present":
 		return affirmative, true

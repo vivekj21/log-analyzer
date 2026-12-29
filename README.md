@@ -209,3 +209,25 @@ incidents/        reports written by early runs
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). To report a security problem, see [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Also tried: [Laya, a small local classifier as a second opinion: what happened and why](docs/LAYA.md).
+
+### How the offline heuristics interpret critical evidence
+
+Log files and Kubernetes heuristics share memory and runtime failure detection.
+File analysis also checks disk failures and restart loops. A restart count,
+signal or exit code 137 alone establishes neither memory exhaustion nor a
+restart loop. The Kubernetes heuristic needs separate evidence for a cause.
+
+Each match uses up to 128 bytes on either side within a clause. The parser
+checks up to six preceding words for negation or uncertainty and up to ten
+counter fields for a reading. For example, `OOMKilled observed=false` and
+`panic events in last 5 minutes: 0` are negative. An incomplete window or
+unknown reading is inconclusive. Only affirmative matches contribute, so
+`ENOSPC=0; write: no space left on device` still reports a disk failure.
+
+Supported Kubernetes forms include pod rows, explicit termination reasons
+and single-line JSON DiskPressure conditions with status "True" in the same
+object (standalone, under conditions or under status.conditions). The parser
+doesn't join multiline conditions or infer whether an old event is current.
+Bare status names, quoted examples, unusual panic payloads, and negation
+outside the local context can still be misread. Separate independent
+observations with semicolons or newlines when possible.
