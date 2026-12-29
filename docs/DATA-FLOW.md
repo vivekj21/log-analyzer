@@ -23,11 +23,14 @@ The same content goes to whichever service you choose. Only the address and the 
 | Service | Where the request goes | How the key is sent |
 |---|---|---|
 | Gemini (`--provider=gemini`, the default) | Google's Gemini API | Google's client library, with your key |
-| OpenAI-compatible (`--provider=openai`) | The `--base-url` you set (OpenAI, Groq, OpenRouter, Mistral, or a server on your own machine). It must use https, or be localhost | `Authorization: Bearer` header |
-| Anthropic (`--provider=anthropic`) | Anthropic's API | `x-api-key` header |
+| OpenAI-compatible (`--provider=openai`) | The `--base-url` you set (OpenAI, Groq, OpenRouter, Mistral, or a server on your own machine) | `Authorization: Bearer` header |
+| Anthropic (`--provider=anthropic`) | Anthropic's API or your configured base URL | `x-api-key` header |
 
-In every case the request holds: the fixed instructions of the tool, the names and parameter descriptions of the read-only tools (cluster mode), your masked symptom text (cut to one line of at most 500 characters), and the masked log text or tool output. Log text and tool output are marked as untrusted data. Earlier tool output in the same investigation is sent again with each new request.
-It never holds: your API key (it is only the sign-in), your kubeconfig, or the Kubernetes credentials of the tool.
+Use the final HTTPS address. Model clients refuse redirects. For a local server, HTTP works with `localhost` or a loopback IP. The [model and REST client settings](CONFIG.md) for remote HTTP are separate.
+
+In cluster mode the request includes the fixed instructions of the tool, the names and parameter descriptions of the read-only tools, your masked symptom text (cut to one line of at most 500 characters), and the masked log text or tool output. Log text and tool output are marked as untrusted data. Earlier tool output in the same investigation is sent again with each new request.
+
+In file mode the model receives masked log text or notes from earlier parts. The program uses the API key for authentication and does not add your kubeconfig or Kubernetes credentials to the prompt.
 The service sees the model name and the request. Each service has its own rules on keeping and using it; see "Free tiers versus paid" below.
 
 ## What is masked first
