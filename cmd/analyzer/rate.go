@@ -24,6 +24,7 @@ USAGE
 
 ID is the report id: the last line of a chat message, or the "id" field of a report.
 --server and --token-file work as for a report (env LOG_ANALYZER_SERVER, LOG_ANALYZER_TOKEN_FILE).
+Remote servers default to HTTPS. --allow-server-http permits an explicit remote http:// URL and exposes the token and rating in transit. Redirects are refused.
 The server must have been started with --ratings-file.
 
 EXAMPLE
@@ -63,6 +64,7 @@ func shortVersion() string {
 func runRate(args []string) int {
 	fs := flag.NewFlagSet("rate", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	allowHTTP := fs.Bool("allow-server-http", false, "")
 	server := fs.String("server", os.Getenv("LOG_ANALYZER_SERVER"), "")
 	tokenFile := fs.String("token-file", "", "")
 	note := fs.String("note", "", "")
@@ -101,18 +103,21 @@ func runRate(args []string) int {
 	if *server == "" {
 		return fail("Say which server: --server 127.0.0.1:8080 (or set LOG_ANALYZER_SERVER).")
 	}
-	base, err := normalizeServer(*server)
+	base, err := normalizeServer(*server, *allowHTTP)
 	if err != nil {
 		return fail(err.Error())
 	}
 	token := loadToken(*tokenFile)
 	body, _ := json.Marshal(map[string]string{"rating": value, "note": *note})
-	req, _ := http.NewRequest(http.MethodPost, base+"/v1/investigations/"+url.PathEscape(id)+"/rating", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, base+"/v1/investigations/"+url.PathEscape(id)+"/rating", bytes.NewReader(body))
+	if err != nil {
+		return fail("Invalid --server address.")
+	}
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := restClient(30 * time.Second).Do(req)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Cannot reach the server at %s.\nIs it running? Start it with:  log-analyzer serve\n", base)
 		return 1

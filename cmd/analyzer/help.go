@@ -58,6 +58,8 @@ AI MODEL (optional: without a key, built-in rules run and nothing leaves your co
 ASKING A RUNNING SERVER (instead of investigating from this computer)
   --server ADDRESS     ask a running "log-analyzer serve", for example 127.0.0.1:8080. It takes the same
                        --namespace, --service, --symptom, --since and --output as a local run
+  Remote addresses default to HTTPS. Loopback addresses default to HTTP. Redirects are refused.
+  --allow-server-http  permit explicit remote http:// URLs, exposing the token and request in transit
   --token-file FILE    the token for that server, if it needs one (env LOG_ANALYZER_TOKEN_FILE also works)
 
 OTHER

@@ -15,16 +15,16 @@ func TestNormalizeServer(t *testing.T) {
 		"127.0.0.1:8080":         "http://127.0.0.1:8080",
 		":8080":                  "http://127.0.0.1:8080",
 		"localhost:9":            "http://localhost:9",
-		"http://host:8080/":      "http://host:8080",
+		"https://host:8080/":     "https://host:8080",
 		"https://la.example.com": "https://la.example.com",
 	} {
-		got, err := normalizeServer(in)
+		got, err := normalizeServer(in, false)
 		if err != nil || got != want {
 			t.Errorf("%q: got %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "ftp://x", "http://", "ht!tp://x"} {
-		if _, err := normalizeServer(bad); err == nil {
+	for _, bad := range []string{"", "http://host:8080/", "ftp://x", "http://", "ht!tp://x"} {
+		if _, err := normalizeServer(bad, false); err == nil {
 			t.Errorf("%q must be refused", bad)
 		}
 	}
