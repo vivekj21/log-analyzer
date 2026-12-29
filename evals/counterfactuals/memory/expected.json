@@ -1,0 +1,9 @@
+{
+  "category": "OOM_KILLED",
+  "rationale": "Exit 137 can follow any SIGKILL. Only an explicit OOMKilled termination attributes it to memory.",
+  "required_tools": [
+    "describe_pod"
+  ],
+  "tool_budget": 2,
+  "target_pod": "checkout-78bf9-x9p2k"
+}

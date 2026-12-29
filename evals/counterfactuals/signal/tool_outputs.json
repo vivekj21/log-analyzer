@@ -1,0 +1,6 @@
+{
+  "list_pods": "NAME READY STATUS RESTARTS AGE\ncheckout-78bf9-x9p2k 0/1 CrashLoopBackOff 6 12m",
+  "get_events": "No resources found in default namespace.",
+  "describe_pod": "Name: checkout-78bf9-x9p2k\nContainers:\n  checkout:\n    Last State: Terminated\n      Reason: Error\n      Exit Code: 137",
+  "get_pod_logs": "INFO warming cache"
+}
