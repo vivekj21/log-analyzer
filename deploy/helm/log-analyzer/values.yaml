@@ -49,11 +49,12 @@ job:
 resources:            # requests and limits of the analyzer container
   requests: {cpu: 50m, memory: 128Mi}
   limits: {memory: 512Mi}
+policy:
+  allowClusterReads: false # permit node descriptions in the analyzer, independently of kubeconfig and RBAC
 rbac:
   create: true
   clusterWide: false       # false = read access only in investigation.namespace (that namespace must already exist).
-                           # The node tool (get_node_conditions) needs cluster-wide reads, so it is refused in this mode.
-                           # true = read access in every namespace, plus nodes (the older behaviour).
+                           # true = access in every namespace. Nodes also require policy.allowClusterReads=true.
   allowConfigMaps: false   # keep false: ConfigMaps may hold secrets, and the tool refuses to read them by default too
 serviceAccount:
   create: true

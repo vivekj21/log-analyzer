@@ -7,7 +7,7 @@ import (
 
 // helper — creates a registry and policy with the given config.
 func newTestPolicy(cfg PolicyConfig) (*ToolRegistry, *Policy) {
-	reg := NewToolRegistry()
+	reg := cfg.Registry()
 	return reg, NewPolicy(reg, cfg)
 }
 

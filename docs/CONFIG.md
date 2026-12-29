@@ -19,6 +19,7 @@
 | `GEMINI_API_KEY` | environment | none | Gemini key as plain text. Simple, but easier to leak than a file. Never put it in code. |
 | `GEMINI_MODEL` | environment | see `internal/llm/defaults.go` | Model name. `--model` overrides it. |
 | `--output`, `-o` | flag | none | Also save the report as a markdown file. An existing folder, or a value ending in `/`, gets a new named file; any other value is the file to write (replaced if it exists). The report is always shown on the screen too. |
+| `--allow-cluster-reads` | local investigation or `serve` flag | off | Permits node descriptions, including information from other namespaces. Applies to every client of that server. Cannot be set through `--server` or an API request. See [read permissions](SECURITY.md#kubernetes-read-permissions). |
 | `--save-tool-output` | flag | none | Also save the tool output a cluster investigation collected (masked) into this new or empty folder, one numbered file per tool call, so you can see what the analysis worked from. Refused with `--log-file` (the log is the input) and with `--server`. The folder is private to you; treat it as sensitive. |
 | `--git` | flag | off | Also commit the report to a Git repository. Needs `git` on your PATH. `--git=false` always wins. |
 | `--git-repo` | flag | `~/log-analyzer-incidents` (with `--git`) | The Git repository for the commit. Giving this flag turns `--git` on. |

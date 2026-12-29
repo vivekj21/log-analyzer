@@ -53,8 +53,13 @@
 {{- /* The read-only permissions. Same list for the Job and the web service. No secrets, no write verbs. */}}
 {{- define "log-analyzer.rules" -}}
 - apiGroups: [""]
-  resources: ["pods", "pods/log", "events", "services", "endpoints"{{ if .Values.rbac.clusterWide }}, "nodes"{{ end }}]
+  resources: ["pods", "pods/log", "events", "services", "endpoints"]
   verbs: ["get", "list"]
+{{- if and .Values.rbac.clusterWide (eq .Values.policy.allowClusterReads true) }}
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get"]
+{{- end }}
 - apiGroups: ["apps"]
   resources: ["deployments", "replicasets"]
   verbs: ["get", "list"]
@@ -65,7 +70,7 @@
   resources: ["endpointslices"]
   verbs: ["get", "list"]
 - apiGroups: ["metrics.k8s.io"]
-  resources: ["pods"{{ if .Values.rbac.clusterWide }}, "nodes"{{ end }}]
+  resources: ["pods"]
   verbs: ["get", "list"]
 {{- if .Values.rbac.allowConfigMaps }}
 - apiGroups: [""]

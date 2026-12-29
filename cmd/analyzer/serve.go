@@ -43,6 +43,7 @@ OPTIONS
   --listen ADDR        where to listen (default 127.0.0.1:8080)
   --token-file FILE    the token clients must send as "Authorization: Bearer <token>".
                        Required when --listen is not this computer only
+  --allow-cluster-reads  permit node descriptions for all clients, including data from other namespaces
   --namespaces A,B     only allow these namespaces (default: any the cluster account can read)
   --queue N            how many investigations may wait behind the running one (default 5)
   --timeout DURATION   longest time one investigation may run (default 10m)
@@ -79,6 +80,7 @@ func runServe(args []string) {
 	}
 	listen := fs.String("listen", "127.0.0.1:8080", "where to listen")
 	tokenFile := fs.String("token-file", "", "file holding the token clients must send")
+	clusterReads := fs.Bool("allow-cluster-reads", false, "Permit cluster-scoped node descriptions across namespace boundaries")
 	namespaces := fs.String("namespaces", "", "comma-separated namespaces that may be investigated")
 	queue := fs.Int("queue", 5, "investigations that may wait behind the running one")
 	timeout := fs.Duration("timeout", 10*time.Minute, "longest time one investigation may run")
@@ -149,13 +151,14 @@ Or keep the default (--listen 127.0.0.1:8080), which only this computer can reac
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	registry := toolbox.NewToolRegistry()
+	permissions := toolbox.PolicyConfig{AllowClusterReads: *clusterReads}
+	registry := permissions.Registry()
 	executor := toolbox.NewSandboxedExecutor(registry, 30*time.Second, *mf.dryRun)
 	bus := protocol.NewAgentBus(100)
 	model, closeModel := buildModel(ctx, mode, rs.Cfg, registry, *mf.recordDir)
 	defer closeModel()
 
-	policy := toolbox.NewPolicy(registry, toolbox.PolicyConfig{})
+	policy := toolbox.NewPolicy(registry, permissions)
 	fetcher := agent.NewFetcherAgent(bus, executor, policy)
 	producer := agent.NewProducerAgent(bus, registry, make(chan string, 1), fetcher)
 	producer.SetGitPersistence(false, "")

@@ -48,7 +48,8 @@ func TestReportUsesFetchRequestIDAndOnlySuccessfulStdout(t *testing.T) {
 	if r := buildReport(inv, raw); r.Category != "CANNOT_DETERMINE" || r.EvidenceCheck.Verified != 0 {
 		t.Fatalf("collection error counted: %+v", r)
 	}
-	req := protocol.NewMessage(protocol.MsgFetchRequest, inv.ID, "producer", "fetcher", protocol.FetchRequestPayload{ToolName: "get_pod_logs"})
+	fetch.RegisterInvestigation(inv.ID, toolbox.InvestigationScope{Namespace: inv.Namespace})
+	req := protocol.NewMessage(protocol.MsgFetchRequest, inv.ID, "producer", "fetcher", protocol.FetchRequestPayload{ToolName: "get_pod_logs", Parameters: map[string]string{"namespace": inv.Namespace, "pod": "web"}})
 	fetch.handleMessage(t.Context(), req)
 	res := <-bus.ProducerCh
 	inv.AddEvidence(res.Payload.(protocol.FetchResponsePayload))

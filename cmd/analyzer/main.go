@@ -39,6 +39,7 @@ func main() {
 		service      = flag.String("service", "", "Target microservice/workload name (optional)")
 		symptom      = flag.String("symptom", "CrashLoopBackOff and high 5xx error rate observed in logs", "Incident symptom description")
 		since        = flag.String("since", "1h", "Time window for investigation logs and events (e.g., 30m, 1h, 24h)")
+		clusterReads = flag.Bool("allow-cluster-reads", false, "Permit cluster-scoped node descriptions across namespace boundaries")
 		caseID       = flag.String("case-id", "", "Case ID for recordings/replay naming (defaults to generated ID)")
 		timeout      = flag.Duration("timeout", 10*time.Minute, "Overall investigation timeout")
 		enableGit    = flag.Bool("git", false, "Also commit the report into a Git repository. Off by default. Needs git on your PATH. Giving --git-repo turns it on")
@@ -150,7 +151,8 @@ func main() {
 	log.Println("================================================================================")
 
 	// 1. Tool Schema & Default-Deny Allowlist
-	toolRegistry := toolbox.NewToolRegistry()
+	permissions := toolbox.PolicyConfig{AllowClusterReads: *clusterReads}
+	toolRegistry := permissions.Registry()
 	log.Printf("[Security] Initialized tool allowlist (%d read-only kubectl tools)", len(toolRegistry.AllTools()))
 
 	// 2. Sandboxed Executor (No shell, 30s timeout, 1MB output truncate)
@@ -166,7 +168,7 @@ func main() {
 	// 5. Instantiate and Launch 4 Agents
 	reportChan := make(chan string, 1)
 
-	policy := toolbox.NewPolicy(toolRegistry, toolbox.PolicyConfig{})
+	policy := toolbox.NewPolicy(toolRegistry, permissions)
 	fetcherAgent := agent.NewFetcherAgent(bus, executor, policy)
 	producerAgent := agent.NewProducerAgent(bus, toolRegistry, reportChan, fetcherAgent)
 	producerAgent.SetCreateBranch(*createBranch)

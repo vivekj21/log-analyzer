@@ -75,6 +75,9 @@ spec:
             - {{ printf "--queue=%v" .Values.server.queue | quote }}
             - {{ printf "--timeout=%s" .Values.server.timeout | quote }}
             - {{ printf "--llm=%s" .Values.llm.mode | quote }}
+            {{- if eq .Values.policy.allowClusterReads true }}
+            - "--allow-cluster-reads"
+            {{- end }}
             {{- if include "log-analyzer.maskOn" . }}
             - "--mask-file=/var/run/secrets/la-masking/rules"
             {{- end }}

@@ -62,8 +62,9 @@ func TestEveryToolIsReachable(t *testing.T) {
 		"previous": "false", "label_selector": "app=web", "field_selector": "type=Warning",
 		"deployment": "web", "service": "web", "node": "node-1", "configmap": "cfg", "hpa": "web",
 	}
-	reg := toolbox.NewToolRegistry()
-	pol := toolbox.NewPolicy(reg, toolbox.PolicyConfig{AllowSensitive: true})
+	cfg := toolbox.PolicyConfig{AllowSensitive: true, AllowClusterReads: true}
+	reg := cfg.Registry()
+	pol := toolbox.NewPolicy(reg, cfg)
 	for _, tool := range reg.AllTools() {
 		params := map[string]string{}
 		for _, d := range tool.Parameters {
