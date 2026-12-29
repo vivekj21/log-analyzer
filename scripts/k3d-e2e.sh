@@ -41,7 +41,7 @@ kubectl config use-context "k3d-$NAME" >/dev/null || exit 1
 case "$(kubectl config current-context)" in k3d-*) ;; *) echo "refusing to run: not a k3d context"; exit 1;; esac
 kubectl wait --for=condition=Ready node --all --timeout=120s || exit 1
 
-kubectl apply -f - <<'YAML'
+kubectl apply -f - <<'YAML' || exit 1
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -62,9 +62,10 @@ spec:
     spec:
       containers:
         - name: stress
-          image: polinux/stress
-          command: ["stress"]
-          args: ["--vm", "1", "--vm-bytes", "200M", "--vm-hang", "1"]
+          # Read one block larger than the memory limit. Reuse the config
+          # demo image so a second registry pull cannot stall the node.
+          image: busybox:1.36
+          command: ["dd", "if=/dev/zero", "of=/dev/null", "bs=100M", "count=1"]
           resources:
             requests: {memory: 20Mi}
             limits: {memory: 50Mi}
@@ -104,7 +105,9 @@ spec:
         - name: app
           image: registry.invalid/log-analyzer-demo/nope:1.0
 YAML
-echo "== waiting 100s for the faults to show up"; sleep 100
+source scripts/k3d-faults.sh || exit 1
+echo "== waiting up to 300s for all three demo faults"
+wait_for_demo_faults 300 || exit 1
 kubectl get pods -n la-demo
 
 OUT=$(mktemp -d); FAIL=0

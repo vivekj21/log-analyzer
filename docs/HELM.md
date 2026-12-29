@@ -48,7 +48,7 @@ sensitive ConfigMap tool.
 **Try it free on a throwaway local cluster** (needs Docker and k3d; no API key, it uses the built-in rule-based model via `--llm heuristic`):
 
 ```bash
-make k3d-e2e     # 3 broken apps; checks each report names the right cause
+make k3d-e2e     # waits up to 5 minutes for all 3 faults, then checks each diagnosis
 make helm-k3d    # builds the image, installs the Helm chart, checks the result
 ```
 
