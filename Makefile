@@ -7,7 +7,7 @@ VERSION ?= 0.4.0
 .PHONY: check-no-secrets gen-training-cases check-training-cases training-evidence exam2-evidence exam3-evidence calib-evidence laya-dataset check-laya-dataset laya-probe check-laya-probe check-serve fetch-samples check-cases validate-cases check-providers check-accuracy-run check-accuracy-report check-commit-results commit-results check-redaction accuracy helm-k3d-live ci fmt-check vet build test race eval-offline check-model eval-live eval-attacks-live docker-build helm-lint helm-k3d hooks
 
 # Everything GitHub runs. Needs no API key and makes no paid calls.
-ci: check-no-secrets eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-laya-dataset check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
+ci: check-k3d-faults check-no-secrets eval-offline fmt-check vet build test race check-redaction check-providers check-cases check-training-cases check-laya-dataset check-accuracy-run check-accuracy-report check-commit-results check-laya-probe helm-lint check-helm-rbac check-helm-masking check-serve
 
 fmt-check:
 > @test -z "$$(gofmt -l .)" || { echo "gofmt needed for:"; gofmt -l .; exit 1; }
@@ -77,7 +77,10 @@ hooks:
 > @printf '#!/bin/sh\nmake ci\n' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push && echo "pre-push hook installed: make ci runs before every push"
 > @printf '#!/bin/sh\nexec ./scripts/check-no-secrets.sh\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit && echo "pre-commit hook installed: the secret scan runs before every commit"
 
-.PHONY: k3d-e2e
+.PHONY: check-k3d-faults k3d-e2e
+check-k3d-faults:
+> bash scripts/check-k3d-faults.sh
+
 k3d-e2e:
 > ./scripts/k3d-e2e.sh
 
