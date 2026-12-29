@@ -118,3 +118,14 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Check both published platforms by digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            version=$(docker run --rm --pull=always --platform "$platform" \
+              --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              "$IMAGE@$DIGEST" --version)
+            echo "$version"
+            [[ "$version" == "log-analyzer ${GITHUB_REF_NAME#v} ("*" $platform, commit ${GITHUB_SHA:0:7}"* ]] || exit 1
+          done
