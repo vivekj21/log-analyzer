@@ -4,6 +4,16 @@ What changed in each release. Newest first. How versions work: [docs/SUPPORT.md]
 
 ## Unreleased
 
+### What to check before upgrading from 0.3.0
+
+- **Reading a report?** [Quote checks and diagnostic support](docs/OUTPUT.md) are separate. Unsupported configuration and health claims become `CANNOT_DETERMINE`. The [built-in rules](docs/LIMITS.md#how-the-built-in-rules-read-critical-observations) also distinguish actual failures from negative or uncertain readings.
+- **Investigating a cluster?** [Workload reads](docs/CLUSTER.md) depend on pod selection. Node descriptions now require explicit permission. [Masking](docs/DATA-FLOW.md) covers symptoms and alert text.
+- **Connecting to a server?** Use final HTTPS addresses. The [REST client](docs/API.md) and [model clients](docs/CONFIG.md) refuse redirects and have separate options for remote HTTP. Model retries and long-log requests count towards [shared limits](docs/CONFIG.md#model-budgets).
+- **Running the service?** An invalid batch of model tool requests stops with a partial report. Blocked sends can stop on cancellation. For an incomplete [Alertmanager delivery](docs/API.md), retry the whole group after the delay in the 503 response.
+- **Testing changes?** [Offline scorecards](evals/README.md) separate local rules from replay. The Go toolchain and dependencies received security updates.
+
+### Other changes
+
 **Fixed**
 - The rule-based collector chose the pod to describe from every pod table in the prompt, and with `--service` the first of them is the namespace's list, so with healthy-looking pods it could pick a pod of another workload (the first by name). It now chooses from the last table, the Service's own pods.
 - With `--service`, the investigation now also lists every pod of the namespace (the list an investigation without `--service` already starts with), beside the Service. A failing call to another Service can only be told apart (a selector that matches nothing, or a workload that is not there) by what runs in the namespace. It names pods and their state, nothing else, and adds one `kubectl` read.

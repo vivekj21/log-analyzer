@@ -2,6 +2,21 @@
 
 Back to the [README](../README.md).
 
+## Read a cluster report
+
+Start with the category, then read **Evidence** and **Notes**. Check which pods matched and whose logs were read.
+
+| What you see | What to check |
+|---|---|
+| A verified quote | The words appeared in the tool output. Read the surrounding lines to see what they mean. |
+| `CRASHLOOP_BAD_CONFIG` | Look for a configuration error in the application's logs. A restart or an error message in a startup command alone is insufficient. |
+| `NO_FAULT` | The workload passed the [pod, event and applicable Service checks](API.md#reading-the-evidence). A request can still fail. Test the operation that triggered the alert. |
+| `CANNOT_DETERMINE` | The investigation could not establish a cause. Check for missing logs, failed reads or a partial report before retrying. |
+
+**Diagnostic support** tells you whether a rule checked the original answer. Only bad configuration and no fault have these rules. If a check rejects the answer, the report says `CANNOT_DETERMINE` and keeps the original claim in the notes. Treat `not_assessed` as a suggestion to investigate.
+
+With `--log-file`, the model's quotes are unchecked. Compare them with the original file. [How the built-in rules read a log](LIMITS.md#how-the-built-in-rules-read-critical-observations).
+
 ## Keep the results
 
 The report is always shown on the screen. Saving it is your choice:

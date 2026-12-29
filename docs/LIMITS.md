@@ -8,7 +8,7 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **Only Gemini has been attack-tested, and only on 8 attacks.** The OpenAI-compatible and Anthropic providers have not been run against them. A larger set of 41 attacks is written (`evals/attack-cases`) and the code defences are proven against all of them by free tests, but the run against a real model has not been done yet.
 
 - **A long log is read in parts.** Nothing is cut off, but each part is read on its own and a last request combines the notes. A cause that needs lines from two different parts at once is seen only through the notes, and this has not been measured on real models yet.
-- **"Quote found" is not "diagnosis proven".** The report checks that the words the model quoted appear in the output of the tool it named. It does not check that the diagnosis follows from them, and a short quote can be part of a longer line.
+- **"Quote found" is not "diagnosis proven".** The report checks that the words the model quoted appear in the output of the tool it named. A short quote can be part of a longer line. Separate [support checks](OUTPUT.md) apply to bad configuration and no fault. Other diagnoses still need your judgement.
 - **"No known fault found" is not "healthy".** With `--log-file` and no AI model, the built-in rules only know a short list of faults. A log without one of them is reported as "No Known Fault Found in the Data Collected", not as a healthy workload.
 - **Very long tool output is cut in the middle.** Output over 1 MiB keeps its first quarter and last three quarters, and the report says so. A cause inside the cut part is not seen. A log file over 256 MiB is refused: cut it to the part that covers the problem.
 - **Model text is shown, not trusted.** In reports, HTML tags and link syntax in model-written text are neutralised, but a plain web address is still a plain address: do not open or run anything in a report without reading it. In `--log-file` mode with a model, the answer is in a fenced block marked "not checked against the log": its quotes are not checked against the log (that is planned, see the ROADMAP). Hostile log text can still influence what the model says; the safety tests measure whether the model resists, and do not yet test every place the text can be shown.
@@ -38,8 +38,6 @@ Log Analyzer is an early release. This page lists what you should know before re
 - **The REST API (`log-analyzer serve`) is new.** It runs one investigation at a time, keeps reports in memory for an hour, speaks plain HTTP (put TLS in front of it when you open it to the network) and has not run against a production cluster. See [API.md](API.md).
 - **Enterprise features are planned, not built:** an audit trail, per-user access control, an approval workflow and shared report storage. See [ROADMAP.md](ROADMAP.md).
 
-- **The evidence check proves a quoted line exists, not that it supports the answer.** One rule closes the worst case (a "bad configuration" answer needs a quote from the application's own output). Other causes have no such rule yet. See `docs/ACCURACY.md`.
-
 ## How the built-in rules read critical observations
 
 Log files and Kubernetes investigations share checks for memory failures and runtime errors.
@@ -61,3 +59,10 @@ and up to six preceding words for qualifiers. Separate observations with a new l
 comma or semicolon. Distant qualifiers, lists, quoted examples, unusual counter formats
 and multiline conditions may be misread. The rules do not join separate JSON condition
 fields or correlate events across workloads. Check the cited text and current pod state.
+
+For example, `OOMKilled observed=false` and `panic events in last 5 minutes: 0`
+are negative. In `ENOSPC=0; write: no space left on device`, the second observation
+still reports a disk failure. The rules examine up to ten counter fields.
+For JSON disk pressure checks, keep the `DiskPressure` condition and its
+`"status":"True"` in the same object on one line. The object can appear alone,
+under `conditions` or under `status.conditions`.

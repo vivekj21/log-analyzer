@@ -6,9 +6,11 @@ Back to the [README](../README.md). Every setting is in [CONFIG.md](CONFIG.md).
 
 Without a key, built-in rules analyze the log and nothing leaves your computer. With a key, masked log text is also sent to the model service you choose, and the note at the end names it. To keep a run on your computer even with a key set, add `--llm heuristic`.
 
+Use an API key for a hosted provider. Subscription sign-in with OAuth is unsupported. For a custom server, use its final address. The client refuses redirects. Check the [model budgets](CONFIG.md#model-budgets) before sending long logs.
+
 **Your API key.** Best: keep the key in a file only you can read (`chmod 600`) and pass `--api-key-file`. In Kubernetes, use a Secret mounted as a file (the Helm chart does this). An environment variable also works, but it is not recommended for company use: anyone who can dump the environment, for example in a CI log or a debug dump, can read the key. The tool itself never prints the key.
 
-Secrets and email addresses are masked before anything is shown, saved or sent. If the model service fails, the report still contains the rule-based part, says the model part is missing, and the command exits with an error.
+The program [masks recognised secrets and email addresses](DATA-FLOW.md). In log-file mode, if the model service fails, the report still contains the rule-based part, says the model part is missing, and the command exits with an error.
 
 **Which AI model?** You choose; nothing is tied to one company:
 
