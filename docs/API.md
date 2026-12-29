@@ -75,6 +75,7 @@ Only `namespace` is required. A missing `symptom` becomes a neutral "Something i
 | 403 | The namespace is not allowed (`--namespaces`), or a browser request while no token is set. |
 | 404 | Unknown or expired id. Finished reports are kept for one hour (`--result-ttl`). |
 | 429 | Too many are waiting. See `Retry-After`. |
+| 503 | Alertmanager delivery incomplete. Retry the whole group after `Retry-After`. |
 | 500 | The investigation failed (a tool or the model). `error` says why. |
 | 504 | It took longer than `--timeout`. |
 
@@ -152,7 +153,13 @@ address is `http://la:8080`. `make helm-k3d` tests this on a throwaway cluster.
 Point a webhook at `/v1/alertmanager`. Each firing alert with a `namespace` label starts one
 investigation (the `service`, `app` or `deployment` label narrows it, and the alert's summary becomes the
 symptom). Resolved alerts are ignored. The same alert for the same service is not investigated again
-within 30 minutes. If the queue is full you get `429`, and Alertmanager retries.
+within 30 minutes by default. The server considers up to 20 alerts per POST.
+
+If any eligible alert cannot enter the queue, the webhook returns `503` with
+`Retry-After: 30`, even when other investigations started. Retry the whole group.
+Each overloaded delivery renews the deduplication window for accepted alerts in
+that group. Only pending alerts need queue space. Deduplication is in memory
+and ends on restart or after a gap longer than the window.
 
 ```yaml
 receivers:

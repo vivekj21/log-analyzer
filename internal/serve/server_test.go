@@ -298,12 +298,12 @@ func TestAlertmanager(t *testing.T) {
 	if !strings.Contains(out, "already investigated") || !strings.Contains(out, "resolved") || !strings.Contains(out, "namespace") {
 		t.Fatalf("reasons must be given: %s", out)
 	}
-	// fill the queue (1 running + 1 waiting), then an alert that cannot be queued gets 429 so Alertmanager retries
+	// fill the queue (1 running + 1 waiting), then an alert that cannot be queued gets 503 so Alertmanager retries
 	waitFor(t, func() bool { return f.running.Load() == 1 })
 	do(t, "POST", ts.URL+"/v1/alertmanager", `{"alerts":[{"status":"firing","labels":{"alertname":"A","namespace":"pay"}}]}`, nil)
 	code, _, hdr := do(t, "POST", ts.URL+"/v1/alertmanager", `{"alerts":[{"status":"firing","labels":{"alertname":"B","namespace":"pay"}}]}`, nil)
-	if code != 429 || hdr.Get("Retry-After") == "" {
-		t.Fatalf("full queue must be 429: %d", code)
+	if code != 503 || hdr.Get("Retry-After") == "" {
+		t.Fatalf("full queue must be 503: %d", code)
 	}
 	close(f.gate)
 	if code, _, _ := do(t, "POST", ts.URL+"/v1/alertmanager", `nonsense`, nil); code != 400 {
@@ -382,4 +382,35 @@ func TestMaskedAlertIdentity(t *testing.T) {
 	if code != 202 || strings.Contains(body, "@example") || len(asMap(t, body)["started"].([]any)) != 2 || !strings.Contains(body, "already investigated") {
 		t.Error("masked alert names must not leak or merge distinct alerts")
 	}
+}
+
+func TestAlertmanagerPartialRetry(t *testing.T) {
+	s := New(Config{QueueMax: 1, Dedupe: time.Minute}, &fake{})
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	const body = `{"alerts":[
+        {"labels":{"namespace":"shop","alertname":"A"}},
+        {"labels":{"namespace":"shop","alertname":"B"}}
+    ]}`
+	post := func(want int, alert string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.handleAlertmanager(w, httptest.NewRequest("POST", "/v1/alertmanager", strings.NewReader(body)))
+		out := w.Body.String()
+		started := asMap(t, out)["started"].([]any)
+		if w.Code != want || (want == 503 && (w.Header().Get("Retry-After") == "" || !strings.Contains(out, "queue is full"))) {
+			t.Fatalf("want %d, got %d %s", want, w.Code, out)
+		}
+		if alert == "" && len(started) != 0 || alert != "" && (len(started) != 1 || started[0].(map[string]any)["alert"] != alert) {
+			t.Fatalf("want start %q, got %s", alert, out)
+		}
+	}
+	post(503, "A")
+	now = now.Add(40 * time.Second)
+	post(503, "")
+	<-s.queue
+	now = now.Add(40 * time.Second)
+	post(202, "B")
+	<-s.queue
+	post(200, "")
 }
