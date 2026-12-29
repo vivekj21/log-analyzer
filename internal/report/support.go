@@ -35,7 +35,7 @@ func (rule supportRule) corroborate(evidence []Evidence, outputs []Output) *Sour
 		return nil
 	}
 	for i, out := range outputs {
-		if out.Tool != rule.tool {
+		if out.Failed || out.Tool != rule.tool {
 			continue
 		}
 		for line := range strings.SplitSeq(out.Text, "\n") {

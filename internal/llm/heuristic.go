@@ -133,15 +133,13 @@ func tableState(text string) podTableState {
 type rule struct {
 	category, explanation string
 	any                   []string // one of these must be in the text ...
-	also                  []string // ... and, if set, one of these too
 }
 
 var rules = []rule{
-	{CategoryImagePullFail, "Failed to pull container image from registry.", []string{"imagepullbackoff", "errimagepull", "manifest unknown", "failed to pull image"}, nil},
-	{CategoryDBLock, "Database lock contention or deadlock detected.", []string{"deadlock", "lock wait timeout", "database lock", "lock contention"}, nil},
-	{CategoryReadinessProbeFail, "Readiness probe failed; container not marked ready.", []string{"readiness probe failed", "probe failed", "unhealthy"}, nil},
-	{CategoryCrashLoopBadConfig, "Application crashed due to bad configuration or unhandled panic.", []string{"missing required configuration", "configuration validation failed", "syntax error", "invalid configuration", "required setting"}, nil},
-	{CategoryNoFault, "No fault detected; services operating normally.", []string{"no events found"}, []string{"running", "200 ok"}},
+	{CategoryImagePullFail, "Failed to pull container image from registry.", []string{"imagepullbackoff", "errimagepull", "manifest unknown", "failed to pull image"}},
+	{CategoryDBLock, "Database lock contention or deadlock detected.", []string{"deadlock", "lock wait timeout", "database lock", "lock contention"}},
+	{CategoryReadinessProbeFail, "Readiness probe failed; container not marked ready.", []string{"readiness probe failed", "probe failed", "unhealthy"}},
+	{CategoryCrashLoopBadConfig, "Application crashed due to bad configuration or unhandled panic.", []string{"missing required configuration", "configuration validation failed", "syntax error", "invalid configuration", "required setting"}},
 }
 
 // evaluateRules matches text on its own (the pod table, if any, is the one inside text).
@@ -173,10 +171,33 @@ func matchRules(text string, tbl podTableState) (category, explanation, evidence
 			return r.category, "Application reported a runtime failure. Check the failing operation in the logs.", panicEvidence, true
 		}
 		kw := firstContained(lower, r.any)
-		if kw == "" || (len(r.also) > 0 && firstContained(lower, r.also) == "") {
+		if kw == "" {
 			continue
 		}
 		return r.category, r.explanation, lineWith(text, kw), true
+	}
+	// Quote a positive observation. The report independently checks all
+	// scoped rows, command outcomes and the actual source of this quote.
+	clearEvents := false
+	for line := range strings.SplitSeq(text, "\n") {
+		if observation.ClearEventLine(line) {
+			clearEvents = true
+			break
+		}
+	}
+	if clearEvents && !observation.ConflictingHealth(text) {
+		var ready string
+		for _, row := range podRowRegex.FindAllString(text, -1) {
+			if !observation.ReadyPod(row) {
+				return "", "", "", false
+			}
+			if ready == "" {
+				ready = strings.Join(strings.Fields(row), " ")
+			}
+		}
+		if ready != "" {
+			return CategoryNoFault, "No fault observed in the pod and event snapshot.", ready, true
+		}
 	}
 	return "", "", "", false
 }

@@ -70,11 +70,10 @@ func TestNoQuotesFlagsAndLowersButKeepsCategory(t *testing.T) {
 }
 
 func TestAbstentionsAreNeverDowngradedOrFlagged(t *testing.T) {
-	for _, c := range []string{"NO_FAULT", "CANNOT_DETERMINE"} {
-		r := Build("Root Cause: nothing.\nConfidence: LOW\nEvidence:\n- `made up text here`\n\nROOT_CAUSE_CATEGORY: "+c+"\n", in())
-		if r.Category != c || r.EvidenceCheck.Result != "not_needed" || r.ModelClaim != nil {
-			t.Fatalf("%s: %+v", c, r)
-		}
+	const c = "CANNOT_DETERMINE"
+	r := Build("Root Cause: nothing.\nConfidence: LOW\nEvidence:\n- `made up text here`\n\nROOT_CAUSE_CATEGORY: "+c+"\n", in())
+	if r.Category != c || r.EvidenceCheck.Result != "not_needed" || r.ModelClaim != nil {
+		t.Fatalf("%s: %+v", c, r)
 	}
 }
 
@@ -424,7 +423,7 @@ func TestRepeatedInvocationsKeepProvenanceSeparateFromSupport(t *testing.T) {
 }
 
 func TestSupportStatusDoesNotOverstateChecks(t *testing.T) {
-	for _, tc := range []struct{ category, want string }{{"DB_LOCK", "not_assessed"}, {"OOM_KILLED", "not_assessed"}, {"CANNOT_DETERMINE", "not_needed"}, {"NO_FAULT", "not_needed"}, {"CRASHLOOP_BAD_CONFIG", "unsupported"}} {
+	for _, tc := range []struct{ category, want string }{{"DB_LOCK", "not_assessed"}, {"OOM_KILLED", "not_assessed"}, {"CANNOT_DETERMINE", "not_needed"}, {"NO_FAULT", "unsupported"}, {"CRASHLOOP_BAD_CONFIG", "unsupported"}} {
 		r := Build(supportRaw(tc.category, "- get_pod_logs: `invented line`"), Input{})
 		if tc.category == "OOM_KILLED" {
 			r = Build(good, in())

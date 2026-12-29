@@ -43,8 +43,12 @@ func TestHeuristicModel_Categories(t *testing.T) {
 			expectedCategory: CategoryCrashLoopBadConfig,
 		},
 		{
+			name: "Generic success cannot establish readiness", prompt: "No events found\nPods running 200 OK", expectedCategory: CategoryCannotDetermine,
+		}, {
+			name: "Normal events with ready pods", prompt: "web-a 1/1 Running 0 2d\n45s Normal Scheduled pod/web-a Assigned", expectedCategory: CategoryNoFault,
+		}, {
 			name:             "Healthy no fault",
-			prompt:           "No events found in default namespace. Pods running 200 OK",
+			prompt:           "NAME READY STATUS RESTARTS AGE\nweb-a 1/1 Running 0 2d\nNo events found in default namespace.",
 			expectedCategory: CategoryNoFault,
 		},
 	}

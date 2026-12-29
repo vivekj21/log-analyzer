@@ -83,9 +83,21 @@ tools returned; see `internal/report`.
 calls. Failed requests and tool error messages cannot verify a workload observation.
 
 `diagnostic_support.result` describes the original claim separately. It is `supported` when a
-category rule finds a matching failure (see `diagnostic_support.source` for the invocation),
+category rule confirms the required evidence (see `diagnostic_support.source` for the invocation),
 `unsupported` when the claim is rejected, `not_assessed` for causes without a rule, or
-`not_needed` for non-fault answers. Treat unassessed causes as hypotheses.
+`not_needed` only for an original `CANNOT_DETERMINE` answer. Treat unassessed causes as hypotheses.
+
+A `NO_FAULT` claim needs fully verified quotes including a ready row from the workload
+pod list. Every listed pod must be Running, fully ready and have zero restarts. The event
+check must explicitly return no events or only Normal events. For a Service, the selector
+used must match its description and the description must show endpoints. Namespace context
+alone cannot establish service health. Failed, empty, truncated or conflicting checks cause
+the report to return `CANNOT_DETERMINE` with low confidence and preserve the original claim.
+
+For these claims, `notes` includes the UTC collection interval when available, requested
+lookback if supplied, and checks by tool, output index and outcome. Pod status is a
+snapshot and events cover retained records only. The requested lookback does not
+guarantee continuous coverage or successful end-to-end requests.
 
 For example, a genuine startup message can produce `verified` and `unsupported` together.
 Clients that previously read `unsupported` from `evidence_check.result` should now check

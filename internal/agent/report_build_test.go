@@ -58,3 +58,15 @@ func TestReportUsesFetchRequestIDAndOnlySuccessfulStdout(t *testing.T) {
 		t.Fatalf("wrong provenance: %+v", r)
 	}
 }
+
+func TestFailedCommandPreventsHealthyReport(t *testing.T) {
+	inv := protocol.NewInvestigation("inv", "slow", "shop", "", "30m")
+	inv.AddEvidence(protocol.FetchResponsePayload{ToolName: "list_pods", Output: "NAME READY STATUS RESTARTS AGE\nweb 1/1 Running 0 2d"})
+	inv.AddEvidence(protocol.FetchResponsePayload{ToolName: "get_events", Output: "No events found"})
+	inv.AddEvidence(protocol.FetchResponsePayload{ToolName: "get_pod_logs", ExitCode: 1, Error: "forbidden"})
+	inv.Complete()
+	r := buildReport(inv, protocol.AnalyzeResponsePayload{RawAnalysis: "Root Cause: healthy\nConfidence: HIGH\nEvidence:\n- `web 1/1 Running 0 2d`\nROOT_CAUSE_CATEGORY: NO_FAULT"})
+	if r.Category != "CANNOT_DETERMINE" || !strings.Contains(r.Markdown(), "get_pod_logs") || !strings.Contains(r.Markdown(), "failed") {
+		t.Fatalf("%+v", r)
+	}
+}

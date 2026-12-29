@@ -139,12 +139,14 @@ func (p *ProducerAgent) handleFetchResponse(ctx context.Context, msg protocol.Me
 		return
 	}
 
+	payload.ContextOnly = inv.GetPhase() == protocol.PhaseResolveService && payload.ToolName == "list_pods"
+	payload.Truncated = strings.Contains(payload.Output, toolbox.TruncationMarker)
 	if payload.ToolName == "get_events" {
 		payload.Output = filterEventsForService(payload.Output, inv.Service, inv.PodNames())
 	}
 	// Say in the report when data was cut or a pod list came back empty: a quiet result from partial data
 	// must not read as a clean one.
-	if strings.Contains(payload.Output, toolbox.TruncationMarker) {
+	if payload.Truncated {
 		inv.AddScopeNote(fmt.Sprintf("The output of %s was too long and was cut in the middle (its start and end were kept).", payload.ToolName))
 	}
 	if payload.ToolName == "list_pods" && inv.Service == "" {
@@ -419,14 +421,15 @@ func buildReport(inv *protocol.Investigation, analysis protocol.AnalyzeResponseP
 	outs := make([]report.Output, 0, len(inv.Evidence))
 	for _, ev := range inv.Evidence {
 		// Collection errors and policy denials are not workload observations.
-		out := report.Output{Tool: ev.ToolName, InvocationID: ev.InvocationID}
-		if ev.ExitCode == 0 {
+		out := report.Output{Tool: ev.ToolName, InvocationID: ev.InvocationID, Failed: ev.ExitCode != 0 || ev.Error != "", Truncated: ev.Truncated, ContextOnly: ev.ContextOnly}
+		if !out.Failed {
 			out.Text = ev.Output
 		}
 		outs = append(outs, out)
 	}
 	rep := report.Build(analysis.RawAnalysis, report.Input{
 		ID: inv.ID, Namespace: inv.Namespace, Service: inv.Service, Symptom: inv.Symptom,
+		Since: inv.Since, ServiceSelector: inv.Selector(), StartedAt: inv.StartedAt, CompletedAt: inv.CompletedAt,
 		Duration: inv.CompletedAt.Sub(inv.StartedAt), Outputs: outs,
 	})
 	// How the data was collected (selector used, pods matched) belongs in the report, so a reader can
