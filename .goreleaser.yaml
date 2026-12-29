@@ -68,4 +68,4 @@ release:
   footer: |
     ## Check your download
     Every file is listed in `checksums.txt`, which is signed and has a build-provenance attestation.
-    How to check: see "Verify a download" in the [README](https://github.com/{{ .Env.GITHUB_REPOSITORY }}#verify-a-download).
+    How to check: see "Verify a download" in the [installation guide](https://github.com/{{ .Env.GITHUB_REPOSITORY }}/blob/{{ .Tag }}/docs/INSTALL.md#verify-a-download).

@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"k8s-log-analyzer/internal/agent"
@@ -83,10 +84,11 @@ func (j *job) state() (status string, res *agent.Result, errMsg string, finished
 
 // Server is the HTTP side. Create it with New.
 type Server struct {
-	cfg   Config
-	inv   Investigator
-	queue chan *job
-	now   func() time.Time
+	cfg                                           Config
+	inv                                           Investigator
+	queue                                         chan *job
+	rejected, finished, failed, partial, timedOut atomic.Uint64
+	now                                           func() time.Time
 
 	mu     sync.Mutex
 	jobs   map[string]*job
@@ -141,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.Handle("GET /metrics", s.guard(http.HandlerFunc(s.handleMetrics)))
 	mux.Handle("POST /v1/investigations", s.guard(http.HandlerFunc(s.handleCreate)))
 	mux.Handle("GET /v1/investigations", s.guard(http.HandlerFunc(s.handleList)))
 	mux.Handle("GET /v1/investigations/{id}", s.guard(http.HandlerFunc(s.handleGet)))
@@ -519,6 +522,7 @@ func (s *Server) submitLocked(req agent.Request, notify bool) (*job, error) {
 	select {
 	case s.queue <- j:
 	default:
+		s.rejected.Add(1)
 		return nil, errQueueFull
 	}
 	s.jobs[j.id] = j
@@ -646,6 +650,15 @@ func (s *Server) run(ctx context.Context, j *job) {
 	}
 	j.finished = s.now()
 	status, errMsg := j.status, j.errMsg
+	s.finished.Add(1)
+	switch status {
+	case agent.StatusFailed:
+		s.failed.Add(1)
+	case agent.StatusPartial:
+		s.partial.Add(1)
+	case stTimeout:
+		s.timedOut.Add(1)
+	}
 	j.mu.Unlock()
 
 	// Remember the report for rating BEFORE anyone can be told it is finished, so a person who rates
@@ -669,4 +682,24 @@ func (s *Server) run(ctx context.Context, j *job) {
 	if j.notify {
 		go s.announce(j, &res, status, errMsg, key)
 	}
+}
+
+// Export only process totals. Request fields must never become metric labels.
+func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	fmt.Fprintf(w, `# TYPE log_analyzer_queue_depth gauge
+log_analyzer_queue_depth %d
+# TYPE log_analyzer_queue_capacity gauge
+log_analyzer_queue_capacity %d
+# TYPE log_analyzer_rejected_total counter
+log_analyzer_rejected_total %d
+# TYPE log_analyzer_finished_total counter
+log_analyzer_finished_total %d
+# TYPE log_analyzer_failed_total counter
+log_analyzer_failed_total %d
+# TYPE log_analyzer_partial_total counter
+log_analyzer_partial_total %d
+# TYPE log_analyzer_timeouts_total counter
+log_analyzer_timeouts_total %d
+`, len(s.queue), cap(s.queue), s.rejected.Load(), s.finished.Load(), s.failed.Load(), s.partial.Load(), s.timedOut.Load())
 }

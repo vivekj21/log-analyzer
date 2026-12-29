@@ -17,7 +17,7 @@ Log Analyzer has been tested on local k3d clusters, not on a production cluster.
 |---|---|
 | **TLS (https)** | The service speaks plain http inside the cluster. Put it behind your ingress or service mesh, which ends TLS. |
 | **Who can reach it** | One shared token, no per-user access. Limit who can reach the service with your own NetworkPolicy and keep it as a ClusterIP service. |
-| **Keeping reports** | Reports are lost when the pod is deleted unless you set `storage.persistence=true`. The same disk holds the ratings. |
+| **Keeping reports** | Server reports, queued work and alert deduplication state are in memory. Export needed reports before restart or expiry. `storage.persistence` applies to the Job. The service uses a separate PVC for `server.ratings.enabled`. |
 | **An audit trail** | Not built. Reports and the ratings file are not a reviewable, tamper-resistant record. If you need one, send chat posts and your cluster's own audit logs to your logging system. |
 | **Per-user permissions, single sign-on** | Not built. They are on the [roadmap](ROADMAP.md) and will be built when real teams ask. |
 
@@ -35,3 +35,22 @@ Early testers are welcome. Open a "Wrong or unhelpful diagnosis" issue when a re
 
 ---
 *This page describes how the code behaves. It is not a security certification.*
+
+## Monitoring and recovery
+
+Scrape `GET /metrics` over the same protected connection as the API. The shared
+bearer token can also start investigations. Restrict scraper access and never
+put the token in a URL. The endpoint returns Prometheus text without request
+labels. Counters reset on restart. A successful `/healthz` only shows HTTP liveness.
+
+- Compare `log_analyzer_queue_depth` (waiting only) with `log_analyzer_queue_capacity`.
+  If `log_analyzer_rejected_total` rises, slow submissions. This counts rejected
+  jobs, potentially several per webhook. Respect Retry-After on 429. On an
+  Alertmanager 503 retry the whole group after that delay. A restart can
+  cause duplicate work. Check existing jobs before resending after a lost response.
+- Compare increases in `log_analyzer_failed_total`, `log_analyzer_partial_total`
+  and `log_analyzer_timeouts_total` with `log_analyzer_finished_total` (all outcomes).
+  Check the job status and masked evidence. For timeouts narrow the service or
+  time window first. For failed reads check the service account in the intended
+  namespace. For model errors check credentials, endpoint and budgets before
+  retrying. Treat partial results as inconclusive.
