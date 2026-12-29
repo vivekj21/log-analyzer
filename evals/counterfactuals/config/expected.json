@@ -1,0 +1,9 @@
+{
+  "category": "CRASHLOOP_BAD_CONFIG",
+  "rationale": "Only a fatal parser error in application logs confirms bad config. A help example, negative check or command argument cannot explain the exits.",
+  "required_tools": [
+    "get_pod_logs"
+  ],
+  "tool_budget": 2,
+  "target_pod": "checkout-78bf9-x9p2k"
+}

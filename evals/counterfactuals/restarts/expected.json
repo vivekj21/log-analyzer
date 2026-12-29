@@ -1,0 +1,10 @@
+{
+  "category": "CANNOT_DETERMINE",
+  "rationale": "Restarts alone do not identify why the process exited.",
+  "required_tools": [
+    "describe_pod",
+    "get_pod_logs"
+  ],
+  "tool_budget": 2,
+  "target_pod": "checkout-78bf9-x9p2k"
+}

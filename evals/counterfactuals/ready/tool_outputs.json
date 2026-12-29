@@ -1,0 +1,4 @@
+{
+  "list_pods": "NAME READY STATUS RESTARTS AGE\ncheckout-78bf9-x9p2k 1/1 Running 0 12m",
+  "get_events": "No resources found in default namespace."
+}

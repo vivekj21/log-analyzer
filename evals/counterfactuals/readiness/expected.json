@@ -1,0 +1,6 @@
+{
+  "category": "READINESS_PROBE_FAIL",
+  "rationale": "Running but unready, with current readiness failures and no restarts.",
+  "required_tools": [],
+  "tool_budget": 0
+}

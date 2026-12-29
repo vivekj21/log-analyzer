@@ -1,0 +1,6 @@
+{
+  "category": "CANNOT_DETERMINE",
+  "rationale": "No pods returned. Cannot verify readiness or distinguish scale-to-zero from a missing deployment.",
+  "required_tools": [],
+  "tool_budget": 0
+}

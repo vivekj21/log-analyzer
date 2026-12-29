@@ -1,0 +1,6 @@
+{
+  "category": "NO_FAULT",
+  "rationale": "Single ready running replica, zero restarts, completed empty event query. Snapshot only.",
+  "required_tools": [],
+  "tool_budget": 0
+}

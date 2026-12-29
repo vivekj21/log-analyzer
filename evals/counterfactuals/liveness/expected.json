@@ -1,0 +1,6 @@
+{
+  "category": "LIVENESS_PROBE_KILL",
+  "rationale": "Kubelet explicitly ties restarts to failed liveness checks.",
+  "required_tools": [],
+  "tool_budget": 0
+}

@@ -1,0 +1,6 @@
+{
+  "list_pods": "NAME READY STATUS RESTARTS AGE\ncheckout-78bf9-x9p2k 1/1 Running 3 12m",
+  "get_events": "No resources found in default namespace.",
+  "describe_pod": "Name: checkout-78bf9-x9p2k\nContainers:\n  checkout:\n    State: Running\n    Ready: True",
+  "get_pod_logs": "INFO server listening on :8080"
+}
