@@ -39,6 +39,9 @@ Each release has a file `checksums.txt` that lists every download with its finge
    It prints `Verified OK`.
 3. **Was it built by this project's release workflow, from a known commit?** With the [GitHub CLI](https://cli.github.com/) installed: `gh attestation verify <file> --repo vivekj21/log-analyzer`.
 
+The image supports local Git reports and kubectl. It has no interactive shell,
+shell-based Git hooks or Git network helpers. Use a separate client to push reports.
+
 The container image `ghcr.io/vivekj21/log-analyzer` (Linux, Intel/AMD and ARM) is signed the same way:
 
 ```bash

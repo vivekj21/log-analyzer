@@ -9,7 +9,9 @@ The 0.5.0 container was published, but the binary job selected the
 release candidate tag and failed. The release workflow now selects the
 triggering tag explicitly.
 
-The image upgrades Alpine packages and builds kubectl from Kubernetes
+The minimal image includes local Git commands, CA certificates and kubectl.
+It omits BusyBox, OpenSSL, shell hooks and Git network helpers.
+The image builds kubectl from Kubernetes
 v1.37.4 source with golang.org/x/net v0.64.0 and OpenTelemetry trace v1.47.0.
 The client reports
 `v1.37.4+la.1` to distinguish this build from the upstream binary.
