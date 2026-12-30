@@ -17,7 +17,11 @@ publishing anything. The release workflow refuses a tag that is not a version, o
 
 ## Release checklist
 
-See the [0.5.0 review](RELEASE-CHECKLIST.md) for evidence and manual checks.
+See the [0.5.1 review](RELEASE-CHECKLIST.md) for evidence and manual checks.
+
+The binary job sets `GORELEASER_CURRENT_TAG` from the triggering tag.
+When a candidate and stable tag share a commit, verify the archive names,
+signature identity and embedded version against the intended tag.
 
 ## Rehearse first
 

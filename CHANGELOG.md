@@ -2,6 +2,18 @@
 
 What changed in each release. Newest first. How versions work: [docs/SUPPORT.md](docs/SUPPORT.md).
 
+## 0.5.1
+
+Use 0.5.1 for the [diagnostic and evaluation changes below](#050).
+The 0.5.0 container was published, but the binary job selected the
+release candidate tag and failed. The release workflow now selects the
+triggering tag explicitly.
+
+The image upgrades Alpine packages and builds kubectl from Kubernetes
+v1.37.4 source with golang.org/x/net v0.64.0 and OpenTelemetry trace v1.47.0.
+The client reports
+`v1.37.4+la.1` to distinguish this build from the upstream binary.
+
 ## 0.5.0
 
 ### Diagnostic reliability

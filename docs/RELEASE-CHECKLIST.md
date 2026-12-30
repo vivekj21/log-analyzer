@@ -1,10 +1,10 @@
-# 0.5.0 release checklist
+# 0.5.1 release checklist
 
 The feature baseline is 20d4f74. Record results against the exact candidate
 SHA in GitHub Actions and the release report.
 
 - [ ] Match the Makefile, chart version, appVersion, default image tag and
-  Helm smoke test image to 0.5.0.
+  Helm smoke test image to 0.5.1.
 - [ ] Run the [offline rescoring example](../accuracy/README.md#rescore-saved-cluster-reports-offline)
   twice into separate directories. Compare the JSON and Markdown and check
   the single synthetic fail-to-pass transition.
