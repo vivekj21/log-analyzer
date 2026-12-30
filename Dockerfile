@@ -25,8 +25,22 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trim
     -o /out/kubectl ./cmd/kubectl
 RUN go version -m /out/kubectl | grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]64[.]0[[:space:]]'
 
-FROM alpine:3.25
-RUN apk --no-cache upgrade && apk add --no-cache git ca-certificates 'busybox>=1.38.0-r13' && adduser -D -u 10001 app
+# GitAgent only runs local Git builtins. Keep the package database for the
+# shared libraries but leave the shell, package manager and HTTP helpers out.
+FROM alpine:3.25 AS runtime
+RUN apk add --no-cache git && adduser -D -u 10001 app && \
+    mkdir -p /runtime/etc/apk && cp -a /etc/apk/keys /etc/apk/repositories /runtime/etc/apk/ && \
+    cp /etc/os-release /runtime/etc/ && \
+    apk --no-cache --root /runtime --initdb --no-scripts add musl pcre2 zlib ca-certificates-bundle && \
+    mkdir -p /runtime/usr/bin /runtime/usr/share/git-core /runtime/home /runtime/tmp && \
+    chmod 1777 /runtime/tmp && cp -a /home/app /runtime/home/ && \
+    cp /etc/passwd /etc/group /runtime/etc/ && cp /usr/bin/git /runtime/usr/bin/ && \
+    cp -a /usr/share/git-core/templates /runtime/usr/share/git-core/ && \
+    apk info -v git > /runtime/usr/share/git-core/version
+
+FROM scratch
+COPY --from=runtime /runtime/ /
+ENV HOME=/home/app PATH=/usr/local/bin:/usr/bin
 COPY --from=kubectl /kubernetes/LICENSES /usr/share/licenses/kubectl
 COPY --from=kubectl /out/kubectl /usr/local/bin/kubectl
 COPY --from=build /out/log-analyzer /usr/local/bin/log-analyzer
